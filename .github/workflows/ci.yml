@@ -11,6 +11,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
+      # The remote repository uses SHA-256; checkout v4 cannot fetch it.
       - uses: actions/checkout@v6
 
       - uses: actions/setup-python@v5

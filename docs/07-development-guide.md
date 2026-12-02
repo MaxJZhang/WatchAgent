@@ -20,7 +20,7 @@
 | 单元/集成/UI 测试 | 未建立 | 各层命令、必要设备和报告位置 |
 | 格式、lint、类型检查 | 未建立 | 固定工具版本及单模块/全仓命令 |
 | 文档检查 | `python3 scripts/check_docs.py`<br>`python3 -m unittest discover -s tests -v` | 检查本地链接与标题锚点；测试正常、失败和路径边界 |
-| CI | GitHub Actions [ci.yml](../.github/workflows/ci.yml)：push/PR 运行文档检查与单元测试 | 首次运行链接、失败记录与本地复现方式 |
+| CI | GitHub Actions [ci.yml](../.github/workflows/ci.yml)：push/PR 运行文档检查与单元测试；远端为 SHA-256，checkout 使用 v6 及以上 | 首次运行链接、失败记录与本地复现方式 |
 
 ## 2. 当前环境与待补信息
 
