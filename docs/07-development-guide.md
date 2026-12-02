@@ -20,6 +20,7 @@
 | 单元/集成/UI 测试 | 未建立 | 各层命令、必要设备和报告位置 |
 | 格式、lint、类型检查 | 未建立 | 固定工具版本及单模块/全仓命令 |
 | 文档检查 | `python3 scripts/check_docs.py`<br>`python3 -m unittest discover -s tests -v` | 检查本地链接与标题锚点；测试正常、失败和路径边界 |
+| 合成音频 | `scripts/generate_synthetic_audio.sh`（macOS：say/afconvert/ffmpeg） | 固定稿 SHA-256、实际时长、输出目录；音频不入库 |
 | CI | GitHub Actions [ci.yml](../.github/workflows/ci.yml)：push/PR 运行文档检查与单元测试；远端为 SHA-256，checkout 使用 v6 及以上 | 首次运行链接、失败记录与本地复现方式 |
 
 ## 2. 当前环境与待补信息
@@ -30,7 +31,7 @@
 |---|---|---|
 | 手表 | 国行无蜂窝 Samsung Galaxy Watch7 44mm，唯一采集端；One UI 8.0 Watch / Wear OS 6；已与小米 17 Ultra 配对，Data Layer 未验证 | 精确 build 号与服务状态在 M1 设备证据中复核 |
 | 手机 | 小米 17 Ultra，HyperOS 4；中继、展示、粗定位和唯一提醒调度器；已与手表配对 | 精确 build、Data Layer 可用性、安装与后台限制在 M1 实测 |
-| iMac | iMac21,1（Apple M1）、16 GB 内存；macOS 27.2.1（26B131）；当前卷 494.4 GB、可用约 196 GiB；基本全天在线 | 受控数据目录已记入本机 `.env`；磁盘实测与需求基线 1 TB 不一致，待确认；恢复配置待 M0-05/M2a |
+| iMac | iMac21,1（Apple M1）、16 GB 内存；macOS 27.2.1（26B131）；当前卷 494.4 GB、可用约 196 GiB；基本全天在线 | 受控数据目录已记入本机 `.env`；磁盘实测与需求基线 1 TB 不一致，待确认；恢复配置待 M2a，步骤见[重装与恢复清单](runbooks/reinstall-recovery.md) |
 | 腾讯云 | 上海 2C2G、50 GB SSD、300 GB/月、3 Mbps，Ubuntu 26.04 LTS | 实际网络、TLS、安全组、WireGuard/Caddy 配置；M2b 才需要 |
 | LLM API | 用户已有，默认不自动外发 | 协议、模型、单价、字段、保留设置、停用方式；首次外发前需要 |
 | 备份 | 原音目录由用户既有 WPS 云备份覆盖 | WPS 本地路径只记本机 `.env`，M1 前补；应用不承诺删除 WPS 历史副本 |

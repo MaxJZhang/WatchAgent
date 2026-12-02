@@ -1,0 +1,52 @@
+# 重装与恢复清单
+
+状态：M0 准备版。仓库级重建命令已可执行；设备安装命令、签名和 Data Layer 验证依赖 M0-04 与 M1，未演练前不宣称“可从空环境重装完成”。
+
+## 1. 边界
+
+- 仓库可重建：克隆后运行文档检查与单元测试；不依赖私有材料。
+- 私有材料：`$WATCHAGENT_PRIVATE_DIR`（本机 `.env` 记录，不入库），子目录 `signing/`、`media/`、`evidence/`、`backups/`。
+- 合成材料：`test-media/generated/`，非敏感、可重建、不入库；见 [test-media/README.md](../../test-media/README.md)。
+- 签名密钥：只放私有根 `signing/`；离线备份和恢复密码分开保管，规则见[开发指南](../07-development-guide.md)。
+
+## 2. 从空环境重建仓库
+
+1. 安装 Git 和 Python 3.10+；CI 使用 Python 3.14。
+2. `git clone https://github.com/MaxJZhang/WatchAgent.git`
+3. 进入目录，复制 `.env.example` 为 `.env`，填写 `WATCHAGENT_PRIVATE_DIR` 和 WPS 原音路径；不要提交 `.env`。
+4. 运行 `python3 scripts/check_docs.py`。
+5. 运行 `python3 -m unittest discover -s tests -v`。
+6. 预期：文档链接/锚点通过，全部单元测试通过；CI 在 push/PR 运行同一组命令。
+
+## 3. 恢复私有材料
+
+1. 从离线备份恢复私有根及 `signing/`、`media/`、`evidence/`、`backups/`，确认权限为当前用户可读写。
+2. 恢复 keystore 与 `key.properties`，保持它们只在私有根；用备份副本验证签名构建（M0-04）。
+3. 恢复后运行仓库检查；不得把私有材料复制进仓库或 `test-media/`。
+4. 完整数据库/删除记录恢复与对账按 M2a 的恢复流程执行，本清单不替代。
+
+## 4. 设备重装（待 M0-04 / M1 填写并演练）
+
+1. 构建并安装同签名 APK；命令在 M0-04 写入[开发指南](../07-development-guide.md)。
+2. 授予录音、通知和蓝牙权限；确认录音状态可见。
+3. 手表与手机重新配对，验证 Data Layer 双向小文件（Benchmark A1）。
+4. 用合成固定稿做短录音与传输 smoke，再执行 Benchmark A3。
+5. 记录设备 build、应用 commit、实际链路和结果；不得用模拟器结果替代真机。
+
+## 5. 验收检查表
+
+| 项目 | 证据 | 当前状态 |
+|---|---|---|
+| 空目录克隆后可运行文档检查与测试 | 第 2 节命令 | M0 已验证，需随每次重装复验 |
+| `.env`、私有根和生成音频未入库 | `git status`、`git check-ignore` | M0 已验证 |
+| 合成音频可从固定稿重建 | [生成脚本](../../scripts/generate_synthetic_audio.sh) | M0 已验证 |
+| 签名恢复后可覆盖安装升级 | 签名 APK 与安装日志 | 待 M0-04 |
+| 双端配对与 Data Layer | Benchmark A1 报告 | 待 M1 |
+| 私有材料与合成材料隔离 | 目录边界与检查 | M0 已验证 |
+
+## 6. 回滚与风险
+
+- 丢失签名密钥将无法发布覆盖升级；离线备份必须可用，恢复密码单独保管。
+- 重装前不要删除私有根；先确认备份可读，再迁移。
+- 合成音频可随时重建；真实音频、逐字稿和声纹不可从仓库恢复。
+- 设备安装失败时保留旧版本与原始日志，不通过清空私有材料“修复”。

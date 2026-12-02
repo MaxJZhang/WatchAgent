@@ -27,6 +27,9 @@ private/
 *.gguf
 *.safetensors
 
+# 本地生成的合成测试媒体（可重建，不入库；见 test-media/README.md）
+/test-media/generated/
+
 # Python
 __pycache__/
 *.py[cod]
