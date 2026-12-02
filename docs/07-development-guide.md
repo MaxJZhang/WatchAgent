@@ -28,12 +28,12 @@
 
 | 环境 | 已知事实 | 待补信息 |
 |---|---|---|
-| 手表 | 国行无蜂窝 Samsung Galaxy Watch7，唯一采集端 | 40/44 mm、Wear OS 与 One UI Watch build、配对及服务状态 |
-| 手机 | 小米 17 Ultra；中继、展示、粗定位和唯一提醒调度器 | OS build、Data Layer 可用性、安装与后台限制 |
-| iMac | M1、16 GB 内存、1 TB 存储，基本全天在线 | macOS 版本、实际可用资源、受控数据目录及恢复配置 |
+| 手表 | 国行无蜂窝 Samsung Galaxy Watch7 44mm，唯一采集端；One UI 8.0 Watch / Wear OS 6；已与小米 17 Ultra 配对，Data Layer 未验证 | 精确 build 号与服务状态在 M1 设备证据中复核 |
+| 手机 | 小米 17 Ultra，HyperOS 4；中继、展示、粗定位和唯一提醒调度器；已与手表配对 | 精确 build、Data Layer 可用性、安装与后台限制在 M1 实测 |
+| iMac | iMac21,1（Apple M1）、16 GB 内存；macOS 27.2.1（26B131）；当前卷 494.4 GB、可用约 196 GiB；基本全天在线 | 受控数据目录已记入本机 `.env`；磁盘实测与需求基线 1 TB 不一致，待确认；恢复配置待 M0-05/M2a |
 | 腾讯云 | 上海 2C2G、50 GB SSD、300 GB/月、3 Mbps，Ubuntu 26.04 LTS | 实际网络、TLS、安全组、WireGuard/Caddy 配置；M2b 才需要 |
 | LLM API | 用户已有，默认不自动外发 | 协议、模型、单价、字段、保留设置、停用方式；首次外发前需要 |
-| 备份 | 原音目录由用户既有 WPS 云备份覆盖 | 本地路径和历史版本管理方式只记受控配置；应用不承诺删除 WPS 历史副本 |
+| 备份 | 原音目录由用户既有 WPS 云备份覆盖 | WPS 本地路径只记本机 `.env`，M1 前补；应用不承诺删除 WPS 历史副本 |
 
 第三方代码、权重和许可证按[登记文件](../THIRD_PARTY_NOTICES.md)维护。引入时固定版本；没有许可证的项目不复制源码或资源。
 
