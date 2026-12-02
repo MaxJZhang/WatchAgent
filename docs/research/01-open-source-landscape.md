@@ -28,6 +28,8 @@
 | [WristRecorder](https://github.com/tberghuis/WristRecorder) | Wear + Mobile；录音、播放、实体键；ZIP + ChannelClient | MIT；2026-11 有提交 | **仅参考 UI 和文件管理。** 8kHz PCM、整包 ZIP、缺少持久传输队列，不适合长录底座 |
 | [Day Recorder](https://github.com/mcann1423/day-recorder) | 15 分钟 AAC/M4A、低电量停止、传输队列、SHA-256；功能设计贴近 | GitHub API `license=null`；2026-11-29 推送 | **不得复制代码。** 可观察行为；作者补充明确许可后再评估二开 |
 
+2026-12-02 已固定 TalkToTheHand 候选 commit `920b1f1`，MIT 许可证全文与修改记录见[第三方固定记录](../../third_party/TalkToTheHand.md)；尚未编译、vendor 或真机验证。
+
 ### 采集底座的关键差异
 
 TalkToTheHand 的优势是流式 ADTS AAC 和较小范围；watch-ai-recorder 的优势是端到端功能和校验；ClawHark 的优势是长录产品化细节。首版只保留一个采集代码底座，避免同时维护三套录音服务。
