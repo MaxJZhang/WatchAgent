@@ -37,6 +37,7 @@ __pycache__/
 
 # Android / Gradle（M0-04）
 .gradle/
+.kotlin/
 build/
 local.properties
 *.iml

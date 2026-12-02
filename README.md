@@ -2,7 +2,7 @@
 
 个人语音记录与回顾工具：三星 Galaxy Watch7 录音，经小米手机传到 iMac，完成转写、说话人区分、人物确认、日报和待办，再在手机与手表上展示。
 
-**当前状态：设计基线 v0.3（执行清单与开发策略 v0.3.1），尚未进入功能开发。当前仓库没有产品源码、可运行应用、应用自动化测试或真机验收结果；Git 仓库、忽略规则和 CI 已建立，CI 当前只运行文档检查与单元测试且首次运行通过。调研日期：2026-12-02。**
+**当前状态：设计基线 v0.3（执行清单与开发策略 v0.3.1），尚未进入功能开发。仓库已有最小 Wear/Mobile 空工程和双端 debug APK，但没有产品功能、应用自动化测试或真机验收结果；Git、忽略规则和 CI 已建立，CI 运行文档检查、单元测试和双端构建。调研日期：2026-12-02。**
 
 **日常进展与下一步见 [开发进展](docs/06-progress.md)；开始开发前请读 [开发指南](docs/07-development-guide.md)。**
 
@@ -17,7 +17,13 @@ python3 scripts/check_docs.py
 python3 -m unittest discover -s tests -v
 ```
 
-CI（[ci.yml](.github/workflows/ci.yml)）在 push 和 PR 时运行同一组命令。私有材料、密钥和本地配置不进入仓库；约定见[开发指南](docs/07-development-guide.md)。
+CI（[ci.yml](.github/workflows/ci.yml)）在 push 和 PR 时运行同一组命令，并运行双端 debug 构建。私有材料、密钥和本地配置不进入仓库；约定见[开发指南](docs/07-development-guide.md)。
+
+Android 空工程构建（需 JDK 21 与 Android SDK 35）：
+
+```bash
+./gradlew :wear:assembleDebug :mobile:assembleDebug
+```
 
 ## 已确认的范围
 

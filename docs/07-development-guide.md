@@ -9,19 +9,28 @@
 3. 复制[任务模板](templates/task.md)到任务或 PR 记录，写清用户可观察结果、允许修改范围、失败路径、回滚和验收。
 4. 修改现有代码前先读目标文件导出、直接调用方和共享工具。发现规范冲突时选现行版本并报告，不自行糅合。
 
-**当前没有可运行的应用。**仓库尚无产品源码、包管理清单、应用测试或构建脚本。文档检查已建立；其余命令必须在对应工程真实建立并运行后填写，不能预写假定命令。
+**当前只有最小空工程，没有产品功能。**仓库已有 Wear/Mobile 空壳、Gradle 构建和文档检查；应用自动化测试与真机验收尚未建立。
 
 | 操作 | 当前命令状态 | 建立后必须记录 |
 |---|---|---|
-| 环境安装 | 未建立 | 工具版本、依赖锁、安装步骤和离线/代理要求 |
-| Wear/Mobile 构建 | 未建立 | Gradle/JDK/Android SDK 版本、variant、签名配置来源 |
-| 双端安装与启动 | 未建立 | 设备序列号参数、权限授权、日志获取和卸载/重装方法 |
+| 环境安装 | JDK 21、Gradle wrapper 8.9、AGP 8.7.3、Kotlin 2.0.21；Android SDK platform 35、build-tools 35.0.0、platform-tools | 依赖下载缓存与代理要求；SDK 许可已接受 |
+| Wear/Mobile 构建 | `./gradlew :wear:assembleDebug :mobile:assembleDebug` | 双端 APK 路径、包名与签名一致性 |
+| 双端安装与启动 | `adb install -r wear/build/outputs/apk/debug/wear-debug.apk`<br>`adb install -r mobile/build/outputs/apk/debug/mobile-debug.apk`<br>`adb shell am start -n com.watchagent/com.watchagent.wear.MainActivity` | 用 `adb -s <serial>` 指定设备；权限、日志、卸载/重装待真机验证 |
 | iMac 后端与 worker | 未建立 | Python 依赖、服务启动、数据目录、数据库迁移和停止方式 |
-| 单元/集成/UI 测试 | 未建立 | 各层命令、必要设备和报告位置 |
+| 单元/集成/UI 测试 | 文档检查与文档单元测试已建立；应用测试未建立 | 各层命令、必要设备和报告位置 |
 | 格式、lint、类型检查 | 未建立 | 固定工具版本及单模块/全仓命令 |
 | 文档检查 | `python3 scripts/check_docs.py`<br>`python3 -m unittest discover -s tests -v` | 检查本地链接与标题锚点；测试正常、失败和路径边界 |
 | 合成音频 | `scripts/generate_synthetic_audio.sh`（macOS：say/afconvert/ffmpeg） | 固定稿 SHA-256、实际时长、输出目录；音频不入库 |
-| CI | GitHub Actions [ci.yml](../.github/workflows/ci.yml)：push/PR 运行文档检查与单元测试；远端为 SHA-256，checkout 使用 v6 及以上 | 首次运行链接、失败记录与本地复现方式 |
+| CI | GitHub Actions [ci.yml](../.github/workflows/ci.yml)：push/PR 运行文档检查、单元测试和双端 debug 构建；远端为 SHA-256，checkout 使用 v6 及以上 | 首次运行链接、失败记录与本地复现方式 |
+
+### Android 最小空工程
+
+- 模块：`:wear`、`:mobile`；applicationId 均为 `com.watchagent`，namespace 分别为 `com.watchagent.wear` 和 `com.watchagent.mobile`。
+- 构建：`./gradlew :wear:assembleDebug :mobile:assembleDebug`；APK 位于各模块 `build/outputs/apk/debug/`。
+- 工具链：本机 `~/WatchAgent-tools`，Microsoft OpenJDK 21.0.13.1、Gradle wrapper 8.9、AGP 8.7.3、Kotlin 2.0.21、Android SDK platform 35、build-tools 35.0.0、platform-tools 37.0.3；`local.properties` 指向该 SDK，已被忽略。
+- 签名：M0 使用 AGP 调试签名，两模块共用 `~/.android/debug.keystore`；发布签名和离线备份按“受控材料与签名密钥”在真机分发前配置。
+- 已验证：2026-12-02 双端 debug APK 构建成功；包名均为 `com.watchagent`，证书 SHA-256 `3d54cd88...` 一致；启动 Activity 分别为 `com.watchagent.wear.MainActivity` 和 `com.watchagent.mobile.MainActivity`。
+- 待验证：目标设备未连接；安装、启动和 Data Layer 未验证。
 
 ## 2. 当前环境与待补信息
 
@@ -32,6 +41,7 @@
 | 手表 | 国行无蜂窝 Samsung Galaxy Watch7 44mm，唯一采集端；One UI 8.0 Watch / Wear OS 6；已与小米 17 Ultra 配对，Data Layer 未验证 | 精确 build 号与服务状态在 M1 设备证据中复核 |
 | 手机 | 小米 17 Ultra，HyperOS 4；中继、展示、粗定位和唯一提醒调度器；已与手表配对 | 精确 build、Data Layer 可用性、安装与后台限制在 M1 实测 |
 | iMac | iMac21,1（Apple M1）、16 GB 内存；macOS 27.2.1（26B131）；当前卷 494.4 GB、可用约 196 GiB；基本全天在线 | 受控数据目录已记入本机 `.env`；磁盘实测与需求基线 1 TB 不一致，待确认；恢复配置待 M2a，步骤见[重装与恢复清单](runbooks/reinstall-recovery.md) |
+| Android 构建 | 本机 `~/WatchAgent-tools`：Microsoft OpenJDK 21.0.13.1、Gradle 8.9、Android SDK 35、build-tools 35.0.0、platform-tools 37.0.3；`local.properties` 指向 SDK | 发布签名与目标设备安装待补 |
 | 腾讯云 | 上海 2C2G、50 GB SSD、300 GB/月、3 Mbps，Ubuntu 26.04 LTS | 实际网络、TLS、安全组、WireGuard/Caddy 配置；M2b 才需要 |
 | LLM API | 用户已有，默认不自动外发 | 协议、模型、单价、字段、保留设置、停用方式；首次外发前需要 |
 | 备份 | 原音目录由用户既有 WPS 云备份覆盖 | WPS 本地路径只记本机 `.env`，M1 前补；应用不承诺删除 WPS 历史副本 |
