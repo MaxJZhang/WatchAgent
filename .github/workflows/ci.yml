@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Reject tracked secrets and private material
+        run: |
+          # shortcut: filename guard only; add content scanning if a real secret enters history.
+          if git ls-files | grep -Ev '(^|/)\.env\.example$' | grep -Eq '(^|/)\.env($|\.)|\.(jks|keystore|p12|pfx|pem|key)$|(^|/)key\.properties$|\.(wav|mp3|m4a|aac|mp4|log|onnx|gguf|safetensors)$'; then
+            echo "::error::Tracked file looks like a secret or private material."
+            exit 1
+          fi
+
+      - name: Documentation links and anchors
+        run: python3 scripts/check_docs.py
+
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v

@@ -1,0 +1,43 @@
+# macOS
+.DS_Store
+
+# 本地环境变量与凭据（模板 .env.example 需要提交）
+.env
+.env.*
+!.env.example
+
+# 签名与密钥材料
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+key.properties
+
+# 私密/合成材料默认不入库：原始音频、日志、模型权重
+private/
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.mp4
+*.log
+*.onnx
+*.gguf
+*.safetensors
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Android / Gradle（M0-04）
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+
+# Claude Code 本地设置
+.claude/settings.local.json
