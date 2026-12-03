@@ -233,11 +233,27 @@ def split_target(target: str) -> tuple[str, bool, str]:
     return unescape("".join(path)), has_fragment, unescape("".join(fragment))
 
 
+def markdown_documents(root: Path) -> list[Path]:
+    """Markdown in this repository, skipping nested checkouts such as worktrees."""
+    root = root.resolve()
+    documents: list[Path] = []
+    for path in root.rglob("*.md"):
+        relative = path.relative_to(root)
+        if ".git" in relative.parts:
+            continue
+        if any(
+            parent != root and (parent / ".git").exists()
+            for parent in path.parents
+            if parent.is_relative_to(root)
+        ):
+            continue
+        documents.append(path)
+    return sorted(documents)
+
+
 def find_errors(root: Path) -> list[str]:
     root = root.resolve()
-    documents = sorted(
-        path for path in root.rglob("*.md") if ".git" not in path.parts
-    )
+    documents = markdown_documents(root)
     headings = {
         path.resolve(): heading_slugs(path.read_text(encoding="utf-8"))
         for path in documents
@@ -286,7 +302,7 @@ def main() -> int:
         print("\n".join(errors), file=sys.stderr)
         print(f"FAILED: {len(errors)} documentation link error(s).", file=sys.stderr)
         return 1
-    count = sum(1 for path in root.rglob("*.md") if ".git" not in path.parts)
+    count = len(markdown_documents(root))
     print(f"OK: local links and heading anchors in {count} Markdown files.")
     return 0
 

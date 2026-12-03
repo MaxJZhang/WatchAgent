@@ -1,6 +1,6 @@
 # 第三方项目与许可证登记
 
-状态：候选登记；TalkToTheHand 候选 commit 已固定并保存许可证，尚未 vendored、编译或发布。正式引入时补依赖许可证。
+状态：候选登记，更新于 2026-12-03；TalkToTheHand 候选 commit 已固定并保存许可证，尚未 vendored、编译或发布。模型仅完成候选与许可初核，正式引入时补 revision、文件 SHA-256 和依赖许可证。
 
 | 项目 | 当前用途 | 代码许可 | 注意事项 |
 |---|---|---|---|
@@ -8,13 +8,19 @@
 | https://github.com/PaulCoffe/watch-ai-recorder | 校验、接口、页面参考 | MIT | 不采用手机第二路录音 |
 | https://github.com/etticat/clawhark | 长录与表盘参考 | MIT | Drive 不进入首版 |
 | https://github.com/BasedHardware/omi | 人物、日报、任务设计参考 | MIT | 后端依赖逐项审查 |
-| https://github.com/modelscope/FunASR | ASR/VAD/分离候选 | MIT | 模型权重单独许可 |
-| https://huggingface.co/funasr/paraformer-zh | ASR 候选权重 | Apache-2.0 | 固定 revision 并保存模型卡 |
+| https://github.com/modelscope/FunASR | ASR/VAD 与 GGUF 原生运行时候选 | MIT | 模型权重单独许可 |
+| https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512 | ASR 主候选模型 | Apache-2.0 | 固定 revision；实际 GGUF 文件另登记 |
+| https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-GGUF | ASR 主候选 GGUF 权重 | Apache-2.0 | 记录 encoder、decoder、VAD 各自文件与 SHA-256 |
+| https://huggingface.co/funasr/paraformer-zh | ASR 降级/对照候选权重 | Apache-2.0 | 固定 revision 并保存模型卡 |
 | https://huggingface.co/funasr/fsmn-vad | VAD 候选权重 | 引入前复核模型卡 | 固定 revision 并保存 LICENSE |
-| https://huggingface.co/funasr/ct-punc | 标点候选权重 | 引入前复核模型卡 | 固定 revision 并保存 LICENSE |
-| https://huggingface.co/funasr/campplus | 声纹候选权重 | 引入前复核模型卡 | 固定 revision 并保存 LICENSE |
-| https://github.com/ggml-org/whisper.cpp | ASR 对照 | MIT | Whisper 权重与依赖另核验 |
-| https://github.com/k2-fsa/sherpa-onnx | 分离/声纹备选 | Apache-2.0 | 模型各自许可 |
+| https://huggingface.co/funasr/ct-punc | Paraformer 路线标点候选权重 | 引入前复核模型卡 | 固定 revision 并保存 LICENSE |
+| https://github.com/k2-fsa/sherpa-onnx | 匿名分离与开放集声纹运行时候选 | Apache-2.0 | 模型各自许可 |
+| https://huggingface.co/pyannote/segmentation-3.0 | 语音 segmentation 候选权重 | MIT | 使用 sherpa-onnx 转换产物时仍保存原模型许可 |
+| https://www.modelscope.cn/models/iic/speech_eres2netv2_sv_zh-cn_16k-common | 聚类与声纹主候选权重 | Apache-2.0 | 同时登记实际 ONNX 文件、来源与 SHA-256 |
+| https://huggingface.co/funasr/campplus | 声纹可选对照权重 | 引入前复核模型卡 | 不再作为默认；仅在 ERes2NetV2 需要对照时引入 |
+| https://github.com/ggml-org/whisper.cpp | 跨体系公共样本对照 | MIT | Whisper 权重与依赖另核验；不作默认引擎 |
+| https://github.com/pyannote/pyannote-audio | 分离质量增强对照 | MIT | community-1 权重为 CC-BY-4.0；仅在需要时引入 |
+| https://github.com/RapidAI/RapidSpeech.cpp | 仅引用公开 M1 Pro 测量 | 未发现许可证 | 不复制代码、不作为运行时依赖 |
 | https://github.com/mcann1423/day-recorder | 仅行为观察 | 未发现许可证 | 不复制代码或资源 |
 
 2026-12-02 已固定 TalkToTheHand 候选 commit `920b1f1`，详见[第三方固定记录](third_party/TalkToTheHand.md)。参考项目仅登记，未引入、未固定 commit。

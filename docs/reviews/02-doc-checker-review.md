@@ -47,3 +47,17 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/check_docs.py
 - 新增发现与阻断项：无。审阅者未发现可删除而不损失已验证行为的投机抽象。
 - 未验证项：不保证完整 CommonMark 或 GitHub 冷门 slug 规则一致；引用式链接、autolink、非 UTF-8、Windows 路径和权限错误不在本次验收范围。CI 尚未启用，外部 URL 不联网检查。
 - 结论：**通过**。通过范围仅限上述哈希版本及已列验证范围；后续触及解析或路径契约的改动须复审受影响范围。
+
+## 2026-12-03 增补审阅：嵌套 checkout 误扫修复
+
+- 基线：`e1e82d0`；被审版本：该基线上的未提交工作树，`git diff` SHA-256 `1325ecd0f591382ba405dc61a7b73841819fbd98608fba61c77975694c6fa45b`；提交后以该提交为最终锚点。
+- 审阅者：Linus审阅 · AI subagent（独立只读子代理）；结论：**通过**，无阻断项。
+- 范围：`scripts/check_docs.py`、`tests/test_check_docs.py`、`docs/07-development-guide.md` 依赖清单、`docs/06-progress.md` 状态记录。
+
+**问题与修复。** `rglob("*.md")` 会进入 `.claude/worktrees/<name>` 这类嵌套 checkout；本地一次运行扫描了 57 个文件，其中 29 个属于另一个 worktree，而 CI 与全新克隆只看到 28 个。嵌套 checkout 的坏链接可能误报外层仓库，外层计数也不能代表仓库真实文档集。新增 `markdown_documents()`：排除 `.git` 内部路径，以及任意祖先目录含 `.git` 文件或目录的路径；`find_errors()` 与 CLI 计数共用该入口。新增测试用嵌套 `.git` 文件及坏链接，断言外层检查不受影响。
+
+**证据。** `python3 -B scripts/check_docs.py` 通过并报告 28 个 Markdown；`python3 -m unittest discover -s tests -v` 11/11 通过；实际扫描集合与 `git ls-files '*.md'` 的 28 个文件完全相等；以嵌套 worktree 自身为扫描根仍返回 29 个文件，证明仓库根自己的 `.git` 不会导致整仓跳过。双端 `debugRuntimeClasspath` 解析版本与依赖清单一致，抽查缓存 POM 均声明 Apache-2.0。
+
+**非阻断项。** 进展页当前快照仍写 10 项测试；审阅后已改为 11 项，属文档修正，未改代码。
+
+**未验证项。** 远程 CI、真机、完整 APK 构建和 symlink 样例未由审阅者执行；许可核对仅限 POM 声明，不是法律审计。后续触及扫描范围或路径契约的改动须复审受影响范围。
