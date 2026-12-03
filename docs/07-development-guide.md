@@ -19,7 +19,7 @@
 | iMac 后端与 worker | 未建立 | Python 依赖、服务启动、数据目录、数据库迁移和停止方式 |
 | 单元/集成/UI 测试 | 文档检查与文档单元测试已建立；应用测试未建立 | 各层命令、必要设备和报告位置 |
 | 格式、lint、类型检查 | 未建立 | 固定工具版本及单模块/全仓命令 |
-| 文档检查 | `python3 scripts/check_docs.py`<br>`python3 -m unittest discover -s tests -v` | 检查本地链接与标题锚点；测试正常、失败和路径边界 |
+| 文档检查 | `python3 scripts/check_docs.py`<br>`python3 -m unittest discover -s tests -v` | 检查本地链接与标题锚点；跳过 `.git` 与嵌套 checkout（如 `.claude/worktrees`）；测试正常、失败和路径边界 |
 | 合成音频 | `scripts/generate_synthetic_audio.sh`（macOS：say/afconvert/ffmpeg） | 固定稿 SHA-256、实际时长、输出目录；音频不入库 |
 | CI | GitHub Actions [ci.yml](../.github/workflows/ci.yml)：push/PR 运行文档检查、单元测试和双端 debug 构建；远端为 SHA-256，checkout 使用 v6 及以上 | 首次运行链接、失败记录与本地复现方式 |
 
@@ -31,6 +31,27 @@
 - 签名：M0 使用 AGP 调试签名，两模块共用 `~/.android/debug.keystore`；发布签名和离线备份按“受控材料与签名密钥”在真机分发前配置。
 - 已验证：2026-12-02 双端 debug APK 构建成功；包名均为 `com.watchagent`，证书 SHA-256 `3d54cd88...` 一致；启动 Activity 分别为 `com.watchagent.wear.MainActivity` 和 `com.watchagent.mobile.MainActivity`。
 - 待验证：目标设备未连接；安装、启动和 Data Layer 未验证。
+
+### 依赖清单
+
+2026-12-03 由 `debugRuntimeClasspath` 解析；直接依赖均声明 Apache-2.0（以 Gradle 缓存 POM 为准）。升级、新增或移除依赖时更新本表，新引入项目同时登记到[第三方登记](../THIRD_PARTY_NOTICES.md)。
+
+| 模块 | 依赖 | 版本 |
+|---|---|---|
+| 双端 | `org.jetbrains.kotlin:kotlin-stdlib`（传递） | 2.0.21 |
+| Wear | `androidx.compose:compose-bom` | 2024.12.01（解析 Compose 1.7.6） |
+| Wear | `androidx.activity:activity-compose` | 1.9.3 |
+| Wear | `androidx.wear.compose:compose-foundation` | 1.4.0 |
+| Wear | `androidx.wear.compose:compose-material` | 1.4.0 |
+| Mobile | `androidx.compose:compose-bom` | 2024.12.01（解析 Compose 1.7.6、Material3 1.3.1） |
+| Mobile | `androidx.activity:activity-compose` | 1.9.3 |
+
+构建工具链版本见上；复现解析结果：
+
+```bash
+./gradlew :wear:dependencies --configuration debugRuntimeClasspath
+./gradlew :mobile:dependencies --configuration debugRuntimeClasspath
+```
 
 ## 2. 当前环境与待补信息
 

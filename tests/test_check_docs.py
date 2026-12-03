@@ -87,6 +87,18 @@ class DocumentationCheckTest(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("index.md:1: invalid target: %00", errors[0])
 
+    def test_nested_checkouts_are_not_scanned_as_repository_docs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "README.md").write_text("[指南](docs/guide.md)\n", encoding="utf-8")
+            (root / "docs").mkdir()
+            (root / "docs/guide.md").write_text("# 指南\n", encoding="utf-8")
+            nested = root / ".claude/worktrees/copy"
+            nested.mkdir(parents=True)
+            (nested / ".git").write_text("gitdir: elsewhere\n", encoding="utf-8")
+            (nested / "broken.md").write_text("[缺失](missing.md)\n", encoding="utf-8")
+            self.assertEqual(find_errors(root), [])
+
     def test_cli_reports_failures_on_stderr_and_returns_nonzero(self):
         stdout = io.StringIO()
         stderr = io.StringIO()
