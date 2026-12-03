@@ -13,8 +13,8 @@
 | 开源选型 | TalkToTheHand 候选 commit 已固定并保存 MIT 全文；ASR/分离/声纹候选已修订，未引入模型权重或锁定默认引擎；均未真机验证 | [固定记录](../third_party/TalkToTheHand.md)、[调研](research/01-open-source-landscape.md)、[第三方登记](../THIRD_PARTY_NOTICES.md) |
 | 开发环境 | 手表、手机、iMac 与配对事实已登记；受控根目录在本机 `.env` | [开发指南环境表](07-development-guide.md#2-当前环境与待补信息)；磁盘实测 494.4 GB，与需求基线 1 TB 不一致 |
 | 测试材料 | 合成固定稿、35 分钟合成音频、故障记录表和重装/恢复清单已准备；设备重装待 M0-04 | [固定稿](../tests/fixtures/synthetic-script.txt)、[故障模板](benchmark/fault-record.md)、[重装清单](runbooks/reinstall-recovery.md)；音频仅在本机 `test-media/generated/` |
-| 工程底座 | Git、最小 Wear/Mobile 空工程与 CI 已建立 | [忽略规则](../.gitignore)、[CI 工作流](../.github/workflows/ci.yml)、[构建说明](07-development-guide.md#android-最小空工程)；双端 debug APK 已构建；仍无产品功能；`cff4369` 的 CI android job 因 `setup-android@v3` 失败，已升级 v4 待推送复跑 |
-| 自动化质量 | 文档检查（29 个 Markdown）、11 项单元测试与双端 debug 构建本地通过 | 文档检查器审阅（2026-12-02）通过；嵌套 checkout 误扫修复经[独立审阅](reviews/02-doc-checker-review.md)通过；M0-04 独立 Linus 审阅代码修复复审通过，整体待真机与 CI 证据；CI 的 verify 曾通过，android job 待 v4 复跑；无应用自动化测试 |
+| 工程底座 | Git、最小 Wear/Mobile 空工程与 CI 已建立 | [忽略规则](../.gitignore)、[CI 工作流](../.github/workflows/ci.yml)、[构建说明](07-development-guide.md#android-最小空工程)；双端 debug APK 已构建；仍无产品功能；`cff4369` 的 android job 曾因 `setup-android@v3` 失败，v4 修复后 [CI run 47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 通过 |
+| 自动化质量 | 文档检查（29 个 Markdown）、11 项单元测试与双端 debug 构建本地通过 | 文档检查器审阅（2026-12-02）通过；嵌套 checkout 误扫修复经[独立审阅](reviews/02-doc-checker-review.md)通过；M0-04 独立 Linus 审阅代码修复复审通过，整体待真机证据；CI 的 verify 与 android 在功能分支推送运行 [47114065021](https://github.com/MaxJZhang/WatchAgent/actions/runs/47114065021) 及 main 合并运行 [47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 均通过；无应用自动化测试 |
 | 真机能力 | 未验证 | Data Layer、可见录音、长录、中断恢复均待 M1 |
 | ASR 与摘要 | 未验证 | 无授权真实样本、模型对照、日报样例或质量结果 |
 | 部署与发布 | 仅有空工程 debug APK；无后端、远程入口、发布版本或恢复演练 | 双端 APK 已构建但未安装；无发布产物 |
@@ -27,7 +27,7 @@
 
 | 阶段 | 状态 | 已完成事实 | 下一道退出条件 |
 |---|---|---|---|
-| M0 基线与工程准备 | 进行中 | 需求、架构、计划和文档协作规则已写；Git、忽略规则、环境模板与 CI 工作流已建立并通过首次 CI 运行；TalkToTheHand 候选 commit 与许可已固定；目标设备与 iMac 环境事实已登记；合成固定稿/音频、故障记录与重装清单已准备；双端空工程与同签名 APK 已构建；M0-04 代码修复复审通过；双端依赖清单已登记；CI 的 setup-android 弃用问题已修复待复跑 | 空工程构建、双端同签名安装路径及受控材料准备；依赖清单已登记 |
+| M0 基线与工程准备 | 进行中 | 需求、架构、计划和文档协作规则已写；Git、忽略规则、环境模板与 CI 工作流已建立并通过首次 CI 运行；TalkToTheHand 候选 commit 与许可已固定；目标设备与 iMac 环境事实已登记；合成固定稿/音频、故障记录与重装清单已准备；双端空工程与同签名 APK 已构建；M0-04 代码修复复审通过；双端依赖清单已登记；CI 的 setup-android 弃用问题已修复并通过推送与 main 合并运行 | 空工程构建、双端同签名安装路径及受控材料准备；依赖清单已登记 |
 | M1 平台证伪 | 未开始 | 候选底座已调研，ADR-0002 仍为 Proposed | Benchmark A1–A3 真机证据；确定采集底座是否可用 |
 | M1.5 第一批真实拾音 | 未开始 | 样本与 Nano/Paraformer 快测方法已定义 | 人耳可辨度及两种 ASR 同样本快测 |
 | M2a 可恢复的本地入库 | 未开始 | 清单、副本、回执与删除契约已设计 | Benchmark B、故障注入及恢复报告 |
@@ -57,10 +57,11 @@
 | 2026-12-02 | M0-05 材料准备：合成固定稿、35 分钟合成音频、故障记录表、重装/恢复清单 | 固定稿 SHA-256 `ef29243c…`；AAC 实际 2100.096 秒、10 次循环；10 项测试通过；私有根与 `test-media/` 隔离；设备重装未演练（待 M0-04） |
 | 2026-12-02 | M0-04 构建部分：最小 Wear/Mobile 空工程、共享 applicationId 与调试签名 | 双端 debug APK 构建成功；包名均为 `com.watchagent`；签名 SHA-256 `3d54cd88…` 一致；目标设备未连接，安装/启动未验证 |
 | 2026-12-03 | 修订 ASR、匿名分离与声纹候选及 M1.5/M3b 实验方案 | 主候选改为 Nano GGUF + FSMN-VAD，Paraformer 降级/对照；共用 segmentation-3.0 + ERes2NetV2；同步 README、调研、架构、Benchmark、执行清单和第三方登记。仅文档调研，未下载权重、未做 M1 实测、未锁定默认引擎；28 个 Markdown 文件链接/锚点检查与 10 项单元测试通过 |
-| 2026-12-03 | 修复 `cff4369` 的 CI android job：`setup-android@v3` 在 Node 20 弃用后失败，升级到 `v4` | YAML 校验通过；需推送后由 CI 复跑验证，当前不宣称 CI 已恢复 |
-| 2026-12-03 | M0-04 Linus审阅修复：首屏文字居中、安装/启动命令按设备拆分并写明同包覆盖与卸载数据风险、统一签名口径、删除未使用的 Wear foundation 直接依赖 | 独立复审代码修复通过；真机可见性、安装与 CI 复跑仍待验证；审阅记录见[03](reviews/03-m0-04-shell-review.md) |
+| 2026-12-03 | 修复 `cff4369` 的 CI android job：`setup-android@v3` 在 Node 20 弃用后失败，升级到 `v4` | YAML 校验通过；推送后 [CI run 47114065021](https://github.com/MaxJZhang/WatchAgent/actions/runs/47114065021) 的 verify 与 android 均通过 |
+| 2026-12-03 | M0-04 Linus审阅修复：首屏文字居中、安装/启动命令按设备拆分并写明同包覆盖与卸载数据风险、统一签名口径、删除未使用的 Wear foundation 直接依赖 | 独立复审代码修复通过；真机可见性与安装仍待验证；CI 复跑已通过；审阅记录见[03](reviews/03-m0-04-shell-review.md) |
 | 2026-12-03 | M0-04 依赖清单：登记双端直接依赖、解析版本、工具链与许可来源 | 版本由 `debugRuntimeClasspath` 解析，Apache-2.0 来自缓存 POM；未引入新依赖，构建与真机状态不变 |
-| 2026-12-03 | 修复文档检查器误扫嵌套 checkout（如 `.claude/worktrees`）；扫描集合与 `git ls-files '*.md'` 一致 | 28 个 Markdown、11/11 测试通过；独立[Linus审阅](reviews/02-doc-checker-review.md)通过；远程 CI 与真机未验证 |
+| 2026-12-03 | 修复文档检查器误扫嵌套 checkout（如 `.claude/worktrees`）；扫描集合与 `git ls-files '*.md'` 一致 | 28 个 Markdown、11/11 测试通过；独立[Linus审阅](reviews/02-doc-checker-review.md)通过；远程 CI 已通过，真机未验证 |
+| 2026-12-03 | 合并 [PR #2](https://github.com/MaxJZhang/WatchAgent/pull/2)（本分支）与 [PR #1](https://github.com/MaxJZhang/WatchAgent/pull/1) 到 main；main 合并运行 [47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 的 verify 与 android 均通过 | main 为 `b59dca1`；真机安装与首屏可见性未验证 |
 
 ## 4. 当前待办：M0
 
@@ -96,11 +97,11 @@ M0-01 已登记手表、手机、iMac 与配对事实；下表只留后续阶段
 | 家庭网络公网条件、腾讯云实际配置 | 远程入口部署与安全测试 | M2b 前 |
 | 授权谈话机会及参与者许可 | 真实拾音、ASR、日报与五日试用 | 每个相应实验前 |
 
-M0-04 代码修复已通过独立复审；当前未关闭的 M0-04 阻断是真机安装/启动与首屏可见性证据，以及 CI android job 的远端复跑证据。上表其余为环境信息缺口，不应被写成已修复问题。
+M0-04 代码修复已通过独立复审；当前未关闭的 M0-04 阻断是真机安装/启动与首屏可见性证据。CI 的 setup-android 弃用问题已通过功能分支推送运行与 main 合并运行验证。上表其余为环境信息缺口，不应被写成已修复问题。
 
 ## 6. 下次更新入口
 
-**下一任务：M0-04 设备验收与 CI 复跑。**双端 debug APK、构建说明和修正后的按设备安装命令已就绪；需要连接 Watch7 与小米 17 Ultra，安装并启动空页面，同时推送 CI 修复确认 android job 恢复。M0-05 的设备重装与 Data Layer 验证依赖此步和 M1；M0-01、M0-02、M0-03 已完成。
+**下一任务：M0-04 设备验收。**双端 debug APK、构建说明和修正后的按设备安装命令已就绪；需要连接 Watch7 与小米 17 Ultra，安装并启动空页面。CI 的 setup-android 弃用问题已通过推送运行与 main 合并运行验证，不再阻塞。M0-05 的设备重装与 Data Layer 验证依赖此步和 M1；M0-01、M0-02、M0-03 已完成。
 
 每个任务结束时按以下顺序更新本页：
 
