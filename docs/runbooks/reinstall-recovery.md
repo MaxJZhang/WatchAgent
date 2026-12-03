@@ -1,6 +1,6 @@
 # 重装与恢复清单
 
-状态：M0 准备版。仓库级重建命令已可执行；设备安装待 M0-04，Data Layer 待 M1；受控发布签名尚未建立，未演练前不宣称“可从空环境重装完成”。
+状态：M0 准备版。仓库级重建命令已可执行；设备安装已于 2026-12-03 验证（手表经临时手机中继），Data Layer 待 M1；受控发布签名尚未建立，设备重装演练待 M0-05，未演练前不宣称“可从空环境重装完成”。
 
 ## 1. 边界
 
@@ -25,10 +25,10 @@
 3. 恢复后运行仓库检查；不得把私有材料复制进仓库或 `test-media/`。
 4. 完整数据库/删除记录恢复与对账按 M2a 的恢复流程执行，本清单不替代。
 
-## 4. 设备重装（构建已建立；设备安装待验证）
+## 4. 设备重装（构建与安装已建立；重装演练待 M0-05）
 
 1. 构建：`./gradlew :wear:assembleDebug :mobile:assembleDebug`；需要 JDK 21 与 Android SDK 35，工具链记录见[开发指南](../07-development-guide.md#android-最小空工程)。
-2. 安装：`adb -s <watch-serial> install -r wear/build/outputs/apk/debug/wear-debug.apk` 和 `adb -s <phone-serial> install -r mobile/build/outputs/apk/debug/mobile-debug.apk`。两个 APK 同包名同签名，不得安装到同一台设备；重复 `-r` 是覆盖升级，`adb uninstall com.watchagent` 会删除该端应用数据。
+2. 安装：`adb -s <watch-serial> install -r wear/build/outputs/apk/debug/wear-debug.apk` 和 `adb -s <phone-serial> install -r mobile/build/outputs/apk/debug/mobile-debug.apk`。两个 APK 同包名同签名，不得安装到同一台设备；重复 `-r` 是覆盖升级，`adb uninstall com.watchagent` 会删除该端应用数据。Mac 无法直连手表时，先用受控中继并把中继端点作为 `<watch-serial>`。
 3. 启动：`adb -s <watch-serial> shell am start -W -n com.watchagent/com.watchagent.wear.MainActivity` 和 `adb -s <phone-serial> shell am start -W -n com.watchagent/com.watchagent.mobile.MainActivity`。
 4. 授予录音、通知和蓝牙权限；确认录音状态可见。
 5. 手表与手机重新配对，验证 Data Layer 双向小文件（Benchmark A1）。
@@ -43,6 +43,7 @@
 | `.env`、私有根和生成音频未入库 | `git status`、`git check-ignore` | M0 已验证 |
 | 合成音频可从固定稿重建 | [生成脚本](../../scripts/generate_synthetic_audio.sh) | M0 已验证 |
 | 双端空工程 APK 可构建且同签名 | `./gradlew :wear:assembleDebug :mobile:assembleDebug` | M0 已验证 |
+| 双端空壳安装、启动与首屏可见 | M0-04 记录与受控截图 | M0-04 已验证 |
 | 签名恢复后可覆盖安装升级 | 签名 APK 与安装日志 | 未建立（接入受控签名后） |
 | 双端配对与 Data Layer | Benchmark A1 报告 | 待 M1 |
 | 私有材料与合成材料隔离 | 目录边界与检查 | M0 已验证 |
