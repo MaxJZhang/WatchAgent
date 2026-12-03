@@ -1,6 +1,6 @@
 # Watch Agent 工作规则
 
-0. 当前规范基线 v0.3（执行清单与开发策略 v0.3.1），已吸收 docs/reviews/01-product-engineering-review.md；以本文件和 docs/ 下的现行文档为准，不要与历史评审稿产生第二套规范。
+0. 当前规范基线 v0.3（执行清单 v0.3.2、开发策略 v0.3.1），已吸收 docs/reviews/01-product-engineering-review.md；以本文件和 docs/ 下的现行文档为准，不要与历史评审稿产生第二套规范。
 1. 先读 README、docs/06-progress.md、当前里程碑和对应 ADR；不要把目标写成实测结果。
 2. 当前只服务单用户合法授权录音，不实现隐藏录音状态、绕过系统权限或规避监管。
 3. 手表是唯一麦克风；不得自行加入手机补录、第二采集设备或全天流式上传。

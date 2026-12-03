@@ -1,6 +1,6 @@
 # Watch Agent 开发进展
 
-更新日期：2026-12-02 · 当前阶段：**M0 工程准备，进行中** · 规范基线：v0.3
+更新日期：2026-12-03 · 当前阶段：**M0 工程准备，进行中** · 规范基线：v0.3
 
 > 本页是项目状态的唯一日常总账。[执行清单](04-execution-plan.md)定义完整阶段计划，本页只记录实际完成、当前可执行任务、阻塞和下一步。没有证据的项目不标完成，不填写没有依据的百分比。
 
@@ -10,7 +10,7 @@
 |---|---|---|
 | 产品与范围 | v0.3 已形成 | [需求基线](00-requirements-baseline.md)、[PRD](01-prd.md) |
 | 系统与数据契约 | v0.3 已形成，尚未由实现验证 | [架构](02-architecture.md)、[ADR](adr/README.md) |
-| 开源选型 | TalkToTheHand 候选 commit 已固定并保存 MIT 全文；未编译、未 vendor、未真机验证 | [固定记录](../third_party/TalkToTheHand.md)、[调研](research/01-open-source-landscape.md)、[第三方登记](../THIRD_PARTY_NOTICES.md) |
+| 开源选型 | TalkToTheHand 候选 commit 已固定并保存 MIT 全文；ASR/分离/声纹候选已修订，未引入模型权重或锁定默认引擎；均未真机验证 | [固定记录](../third_party/TalkToTheHand.md)、[调研](research/01-open-source-landscape.md)、[第三方登记](../THIRD_PARTY_NOTICES.md) |
 | 开发环境 | 手表、手机、iMac 与配对事实已登记；受控根目录在本机 `.env` | [开发指南环境表](07-development-guide.md#2-当前环境与待补信息)；磁盘实测 494.4 GB，与需求基线 1 TB 不一致 |
 | 测试材料 | 合成固定稿、35 分钟合成音频、故障记录表和重装/恢复清单已准备；设备重装待 M0-04 | [固定稿](../tests/fixtures/synthetic-script.txt)、[故障模板](benchmark/fault-record.md)、[重装清单](runbooks/reinstall-recovery.md)；音频仅在本机 `test-media/generated/` |
 | 工程底座 | Git、最小 Wear/Mobile 空工程与 CI 已建立 | [忽略规则](../.gitignore)、[CI 工作流](../.github/workflows/ci.yml)、[构建说明](07-development-guide.md#android-最小空工程)；双端 debug APK 已构建；仍无产品功能 |
@@ -29,7 +29,7 @@
 |---|---|---|---|
 | M0 基线与工程准备 | 进行中 | 需求、架构、计划和文档协作规则已写；Git、忽略规则、环境模板与 CI 工作流已建立并通过首次 CI 运行；TalkToTheHand 候选 commit 与许可已固定；目标设备与 iMac 环境事实已登记；合成固定稿/音频、故障记录与重装清单已准备；双端空工程与同签名 APK 已构建 | 空工程构建、双端同签名安装路径、依赖清单及受控材料准备 |
 | M1 平台证伪 | 未开始 | 候选底座已调研，ADR-0002 仍为 Proposed | Benchmark A1–A3 真机证据；确定采集底座是否可用 |
-| M1.5 第一批真实拾音 | 未开始 | 样本与快测方法已定义 | 人耳可辨度及两种 ASR 同样本快测 |
+| M1.5 第一批真实拾音 | 未开始 | 样本与 Nano/Paraformer 快测方法已定义 | 人耳可辨度及两种 ASR 同样本快测 |
 | M2a 可恢复的本地入库 | 未开始 | 清单、副本、回执与删除契约已设计 | Benchmark B、故障注入及恢复报告 |
 | M2b 远程入口 | 未开始 | 云职责已限定 | 独立安全、撤销、断链和恢复补试验收 |
 | M3a 单段转写 | 未开始 | 管线与失败语义已设计 | 单段证据可定位、幂等重跑、失败不阻塞后续段 |
@@ -56,6 +56,7 @@
 | 2026-12-02 | M0-01：登记 Watch7 44mm、One UI 8.0 Watch/Wear OS 6、HyperOS 4、配对状态、macOS 27.2.1 与 iMac 资源 | 设备信息由用户提供，未做真机服务验证；受控根目录记入本机 `.env`；磁盘实测 494.4 GB 与基线 1 TB 不一致 |
 | 2026-12-02 | M0-05 材料准备：合成固定稿、35 分钟合成音频、故障记录表、重装/恢复清单 | 固定稿 SHA-256 `ef29243c…`；AAC 实际 2100.096 秒、10 次循环；10 项测试通过；私有根与 `test-media/` 隔离；设备重装未演练（待 M0-04） |
 | 2026-12-02 | M0-04 构建部分：最小 Wear/Mobile 空工程、共享 applicationId 与调试签名 | 双端 debug APK 构建成功；包名均为 `com.watchagent`；签名 SHA-256 `3d54cd88…` 一致；目标设备未连接，安装/启动未验证 |
+| 2026-12-03 | 修订 ASR、匿名分离与声纹候选及 M1.5/M3b 实验方案 | 主候选改为 Nano GGUF + FSMN-VAD，Paraformer 降级/对照；共用 segmentation-3.0 + ERes2NetV2；同步 README、调研、架构、Benchmark、执行清单和第三方登记。仅文档调研，未下载权重、未做 M1 实测、未锁定默认引擎；28 个 Markdown 文件链接/锚点检查与 10 项单元测试通过 |
 
 ## 4. 当前待办：M0
 

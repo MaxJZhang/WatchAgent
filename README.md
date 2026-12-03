@@ -2,7 +2,7 @@
 
 个人语音记录与回顾工具：三星 Galaxy Watch7 录音，经小米手机传到 iMac，完成转写、说话人区分、人物确认、日报和待办，再在手机与手表上展示。
 
-**当前状态：设计基线 v0.3（执行清单与开发策略 v0.3.1），尚未进入功能开发。仓库已有最小 Wear/Mobile 空工程和双端 debug APK，但没有产品功能、应用自动化测试或真机验收结果；Git、忽略规则和 CI 已建立，CI 运行文档检查、单元测试和双端构建。调研日期：2026-12-02。**
+**当前状态：设计基线 v0.3（执行清单 v0.3.2、开发策略 v0.3.1），尚未进入功能开发。仓库已有最小 Wear/Mobile 空工程和双端 debug APK，但没有产品功能、应用自动化测试或真机验收结果；Git、忽略规则和 CI 已建立，CI 运行文档检查、单元测试和双端构建。调研日期：2026-12-03。**
 
 **日常进展与下一步见 [开发进展](docs/06-progress.md)；开始开发前请读 [开发指南](docs/07-development-guide.md)。**
 
@@ -43,8 +43,10 @@ Android 空工程构建（需 JDK 21 与 Android SDK 35）：
 | 手表与手机采集 | `romntica/TalkToTheHand`，固定版本二开 | MIT、Kotlin、Wear + Mobile、AAC 分段与 ChannelClient；先验证国行 Watch7 与小米的 Data Layer |
 | 完整功能参考 | `PaulCoffe/watch-ai-recorder` | MIT；参考 SHA-256、ACK、FastAPI 和页面，不采用手机第二路录音 |
 | 长录与表盘参考 | `etticat/clawhark` | MIT；作者主要测试 Pixel Watch 3，不能据此承诺 Watch7 续航 |
-| ASR 基线 | FunASR Paraformer-zh + FSMN-VAD + CT-Punc + CAM++ | 中文夹英文、时间戳、分离与声纹组件较集中；M1 性能待测 |
-| ASR 对照 | whisper.cpp 多语模型 | Apple Silicon 支持明确；与 sherpa-onnx 等组合时工程更多 |
+| ASR 主候选 | Fun-ASR-Nano-2512 GGUF + FSMN-VAD | 中文夹英文与远场候选；官方 macOS arm64 原生运行时；先用 VAD 段级证据，M1 长时性能待测 |
+| ASR 降级/对照 | Paraformer-zh GGUF + FSMN-VAD，必要时另接 CT-Punc | 非自回归、热词路线成熟；用于速度与稳定性对照；字级时间戳需另验对应 FunASR 路径 |
+| 匿名分离与声纹 | sherpa-onnx + pyannote segmentation-3.0 + ERes2NetV2 | 同一 embedding 服务 chunk 内聚类与开放集匹配；阈值和 DER 必须实测 |
+| 跨体系 ASR 对照 | whisper.cpp 多语模型 | 只跑公共/少量代表样本，不作中文主引擎或完整压力测试的默认一臂 |
 | 产品模型参考 | `BasedHardware/omi` | 人物、日报、任务设计可借鉴；整仓后端依赖过重，不直接搬迁 |
 | 服务端 | FastAPI + SQLite/FTS5 + 文件存储 + 单 worker | 先满足单用户，不引入 Redis、图数据库和独立向量数据库 |
 | 客户端 | Kotlin + Jetpack Compose / Wear Compose | 与 Data Layer 和后台能力一致，避免再维护一套 Flutter 原生桥 |
@@ -71,7 +73,7 @@ Android 空工程构建（需 JDK 21 与 Android SDK 35）：
 1. 在同一台国行 Watch7 与小米17 Ultra 上完成 Data Layer 双向小文件传输。
 2. 从可见的手表页面主动启动 microphone 前台服务，回表盘、熄屏后录音仍继续，系统录音状态可见。
 3. 完成一次跨分段的 30–45 分钟测试，覆盖蓝牙中断、手机冷杀和手表重启；任何缺口都必须可见，不能静默丢音。
-4. 用第一段真实手表音频做小样本 ASR 快测（M1.5），再在 M3b 完成 FunASR 与 whisper.cpp 对照后锁定默认引擎。
+4. 用第一段真实手表音频做 Nano 与 Paraformer 的小样本快测（M1.5），再在 M3b 用相同分离管线和完整指标锁定默认引擎；whisper.cpp 只作跨体系参照。
 
 第 1–3 项属于 M1/M2a，第 4 项属于 M1.5/M3b；对应门槛未通过前，不进入后续实时人物回顾、自动提醒或复杂长期记忆。
 
