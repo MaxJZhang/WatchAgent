@@ -15,7 +15,7 @@
 |---|---|---|
 | 环境安装 | JDK 21、Gradle wrapper 8.9、AGP 8.7.3、Kotlin 2.0.21；Android SDK platform 35、build-tools 35.0.0、platform-tools | 依赖下载缓存与代理要求；SDK 许可已接受 |
 | Wear/Mobile 构建 | `./gradlew :wear:assembleDebug :mobile:assembleDebug` | 双端 APK 路径、包名与签名一致性 |
-| 双端安装与启动 | `adb install -r wear/build/outputs/apk/debug/wear-debug.apk`<br>`adb install -r mobile/build/outputs/apk/debug/mobile-debug.apk`<br>`adb shell am start -n com.watchagent/com.watchagent.wear.MainActivity` | 用 `adb -s <serial>` 指定设备；权限、日志、卸载/重装待真机验证 |
+| 双端安装与启动 | `adb -s <watch-serial> install -r wear/build/outputs/apk/debug/wear-debug.apk`<br>`adb -s <phone-serial> install -r mobile/build/outputs/apk/debug/mobile-debug.apk`<br>`adb -s <watch-serial> shell am start -W -n com.watchagent/com.watchagent.wear.MainActivity`<br>`adb -s <phone-serial> shell am start -W -n com.watchagent/com.watchagent.mobile.MainActivity` | 两台设备同时在线时必须用 `-s` 指定；两个 APK 同包名同签名，不能安装到同一台设备，重复 `-r` 会覆盖；`adb uninstall com.watchagent` 会删除该端应用数据。真机安装与启动待 M0-04 验证 |
 | iMac 后端与 worker | 未建立 | Python 依赖、服务启动、数据目录、数据库迁移和停止方式 |
 | 单元/集成/UI 测试 | 文档检查与文档单元测试已建立；应用测试未建立 | 各层命令、必要设备和报告位置 |
 | 格式、lint、类型检查 | 未建立 | 固定工具版本及单模块/全仓命令 |
@@ -28,6 +28,7 @@
 - 模块：`:wear`、`:mobile`；applicationId 均为 `com.watchagent`，namespace 分别为 `com.watchagent.wear` 和 `com.watchagent.mobile`。
 - 构建：`./gradlew :wear:assembleDebug :mobile:assembleDebug`；APK 位于各模块 `build/outputs/apk/debug/`。
 - 工具链：本机 `~/WatchAgent-tools`，Microsoft OpenJDK 21.0.13.1、Gradle wrapper 8.9、AGP 8.7.3、Kotlin 2.0.21、Android SDK platform 35、build-tools 35.0.0、platform-tools 37.0.3；`local.properties` 指向该 SDK，已被忽略。
+- 本机 JDK 实际可用路径为 `~/WatchAgent-tools/jdk5/jdk-21.0.13.1+2/Contents/Home`；顶层同名 `jdk-21.0.13.1+2` 是不完整解压（`libjvm.dylib` 签名无效），构建时不要使用。
 - 签名：M0 使用 AGP 调试签名，两模块共用 `~/.android/debug.keystore`；发布签名和离线备份按“受控材料与签名密钥”在真机分发前配置。
 - 已验证：2026-12-02 双端 debug APK 构建成功；包名均为 `com.watchagent`，证书 SHA-256 `3d54cd88...` 一致；启动 Activity 分别为 `com.watchagent.wear.MainActivity` 和 `com.watchagent.mobile.MainActivity`。
 - 待验证：目标设备未连接；安装、启动和 Data Layer 未验证。
@@ -92,7 +93,7 @@ PR 说明至少包含：
 ### 受控材料与签名密钥
 
 - 受控材料根目录必须在仓库外，建议 `~/WatchAgent-private`；实际绝对路径写入本地 `.env` 的 `WATCHAGENT_PRIVATE_DIR`，不提交。子目录固定为 `signing/`（Android keystore 与 `key.properties`）、`media/`（真实音频、逐字稿、声纹等私人实验材料；原音主副本仍由用户 WPS 备份覆盖）、`evidence/`（原始日志、模型输入输出）和 `backups/`（加密数据库快照等受控备份；恢复密码单独保管）。
-- 签名密钥（M0-04 生成）：keystore 与 `key.properties` 只放 `<受控根>/signing/`，不进入 Git、CI、聊天或截图；密码存密码管理器，与备份分开保管。
+- 签名密钥（尚未生成；接入受控签名和分发前生成）：keystore 与 `key.properties` 只放 `<受控根>/signing/`，不进入 Git、CI、聊天或截图；密码存密码管理器，与备份分开保管。
 - 离线备份：生成后立即导出加密副本到两个不同物理位置的离线介质，记录 SHA-256；在干净环境按备份恢复并构建签名 APK，确认可覆盖安装升级。丢失密钥将无法发布升级版本。
 - 公共 CI 只运行文档检查与测试，不持有签名材料或凭据。`.gitignore` 与 CI 文件名检查只是第一层保护；提交前仍要人工检查内容，经审核的合成样例需显式加入（`git add -f`）。
 

@@ -6,6 +6,7 @@
 - commit 时间：2026-11-01T07:30:46Z（提交说明：fix(wear): swap record and stop complication icons）
 - 固定日期：2026-12-02
 - 许可证：MIT，Copyright (c) 2025 Jinn；全文见 [licenses/TalkToTheHand-MIT.txt](licenses/TalkToTheHand-MIT.txt)，SHA-256 `0f7cac946254533f7e0697b95f603908c80d4ed3c192d3f831da23f9ea8a5e3f`
+- 构建配置（静态读取该 commit）：Gradle 9.4.1、AGP 9.2.1、Kotlin 2.2.10、compileSdk 35、minSdk wear 30 / mobile 33；尚无本地编译证据。
 - vendor 状态：未 vendor；本仓库不含上游代码。
 - 本地修改：无。M1 先验证原版；开始二开后，每次修改记录基线 commit、补丁 commit 和相同条件下的复测结果。
 
