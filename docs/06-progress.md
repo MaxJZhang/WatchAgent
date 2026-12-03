@@ -15,7 +15,7 @@
 | 测试材料 | 合成固定稿、35 分钟合成音频、故障记录表和重装/恢复清单已准备；M0-05 重装演练已通过 | [固定稿](../tests/fixtures/synthetic-script.txt)、[故障模板](benchmark/fault-record.md)、[重装清单](runbooks/reinstall-recovery.md)；音频仅在本机 `test-media/generated/` |
 | 工程底座 | Git、最小 Wear/Mobile 空工程与 CI 已建立 | [忽略规则](../.gitignore)、[CI 工作流](../.github/workflows/ci.yml)、[构建说明](07-development-guide.md#android-最小空工程)；双端 debug APK 已构建并安装到目标设备启动；仍无产品功能；`cff4369` 的 android job 曾因 `setup-android@v3` 失败，v4 修复后 [CI run 47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 通过 |
 | 自动化质量 | 文档检查（29 个 Markdown）、11 项单元测试与双端 debug 构建本地通过 | 文档检查器审阅（2026-12-02）通过；嵌套 checkout 误扫修复经[独立审阅](reviews/02-doc-checker-review.md)通过；M0-04 代码修复复审通过，真机安装/启动/首屏证据见[03](reviews/03-m0-04-shell-review.md)；CI 的 verify 与 android 在功能分支推送运行 [47114065021](https://github.com/MaxJZhang/WatchAgent/actions/runs/47114065021) 及 main 合并运行 [47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 均通过；无应用自动化测试 |
-| 真机能力 | 空工程安装/重装已验证；原版双端安装、可见录音与短录音 Data Layer 冒烟通过（手表经临时手机中继） | 30–45 分钟故障注入、熄屏、冷杀、重启、删除与长录待 M1；Mac↔手表无线直连仍被隔离 |
+| 真机能力 | 空工程安装/重装已验证；原版双端安装、短录音 Data Layer 冒烟通过；A3 首轮首段 21.5 分钟在熄屏/蓝牙/手机冷杀后到达，但分段长度与重启尾段不达标 | 补丁分段/重启恢复并复测；删除、长录、手机→手表命令待 M1；Mac↔手表无线直连仍被隔离 |
 | ASR 与摘要 | 未验证 | 无授权真实样本、模型对照、日报样例或质量结果 |
 | 部署与发布 | 仅有空工程 debug APK；无后端、远程入口、发布版本或恢复演练 | 双端空壳 APK 已安装到目标设备；无发布产物 |
 
@@ -28,7 +28,7 @@
 | 阶段 | 状态 | 已完成事实 | 下一道退出条件 |
 |---|---|---|---|
 | M0 基线与工程准备 | 已完成 | 需求、架构、计划和文档协作规则已写；Git、忽略规则、环境模板与 CI 工作流已建立并通过首次 CI 运行；TalkToTheHand 候选 commit 与许可已固定；目标设备与 iMac 环境事实已登记；合成固定稿/音频、故障记录与重装清单已准备；双端空工程与同签名 APK 已构建并完成真机安装/启动/首屏验收（手表经临时手机中继）；M0-05 全新克隆、clean 构建与双端卸载-重装-启动-首屏通过；M0-04 代码修复复审通过；双端依赖清单已登记；CI 的 setup-android 弃用问题已修复并通过推送与 main 合并运行 | 已满足；发布签名与离线备份按审阅结论延后至分发前 |
-| M1 平台证伪 | 进行中 | 候选底座已调研；固定 commit `920b1f1` 双端 debug APK 已本地编译；原版双端已安装并启动（手机 Ready to receive recordings，手表 STANDBY/RECORDING）；一次短录音 chunk 已通过 Data Layer 到手机 Downloads（AAC 16kHz mono 1.09s/32kbps）；ADR-0002 仍为 Proposed | Benchmark A1–A3 与 30–45 分钟故障注入；确定采集底座是否可用 |
+| M1 平台证伪 | 进行中 | 候选底座已调研；固定 commit `920b1f1` 双端 debug APK 已编译并安装；短录音 Data Layer 冒烟通过；A3 首轮故障注入中，熄屏/蓝牙断 60 秒/手机冷杀后首段 21.5 分钟到达手机，但原版约 22 分钟才切段，第二段 9:50/2.43MB 在手表重启后丢失；30–45 分钟/≥2 段未达；ADR-0002 仍为 Proposed | 补丁分段/重启恢复并复测 A1–A3；确定采集底座是否可用 |
 | M1.5 第一批真实拾音 | 未开始 | 样本与 Nano/Paraformer 快测方法已定义 | 人耳可辨度及两种 ASR 同样本快测 |
 | M2a 可恢复的本地入库 | 未开始 | 清单、副本、回执与删除契约已设计 | Benchmark B、故障注入及恢复报告 |
 | M2b 远程入口 | 未开始 | 云职责已限定 | 独立安全、撤销、断链和恢复补试验收 |
@@ -66,6 +66,7 @@
 | 2026-12-03 | M1 准备：本地编译已固定的 TalkToTheHand `920b1f1`，双端 debug APK 通过包名/启动 Activity/minSdk/签名校验 | Wear 1.3.0 (v7) minSdk 30、Mobile 1.2.1 (v6) minSdk 33，包名 `com.jinn.talktothehand`，debug 证书 `3d54cd88…`；产物只在上游目录，未安装/未真机验证；报告在受控 evidence |
 | 2026-12-03 | M0-05 设备重装演练：全新克隆、clean 构建、双端卸载-重装-启动-首屏通过 | clone `ee2fc3d`：29 个 Markdown、11/11 测试；clean build 72 tasks；手机 USB 全新安装需确认 MIUI“继续安装”，`am start -W` Status ok 288 ms；手表经手机中继卸载/重装，Status ok 1229 ms；截图在受控 evidence 目录；手机浅色首屏下状态栏图标对比度低，待 UI 阶段处理；Data Layer 未验证 |
 | 2026-12-03 | M1 冒烟：原版双端安装、可见录音与手表→手机 Data Layer 传输 | 手机 1.2.1、手表 1.3.0；手机经 USB+MIUI 确认，手表经手机 USB 中继（61MB push install）；2 秒短录音生成 4,383 B AAC，手机 Downloads 收到并解码为 16kHz mono 1.088s/32.2kbps；完整故障注入/删除/熄屏未验证 |
+| 2026-12-03 | M1 A3 首轮故障注入：屏幕熄灭、蓝牙断 60 秒、手机冷杀；手表重启尾段丢失 | 手机收到首段 21.5 分钟音频（5.25MB AAC 16kHz mono 32.5kbps）；原版约 22 分钟切段，23:10 自动开新段，第二段 9:50/2.43MB 暂停后随手表重启丢失；30–45 分钟/≥2 段未达；当前音频 2240.48s 与 M0-05 记录的 2100.096s 不一致；原始日志/音频在私有 evidence；待补丁复测 |
 
 ## 4. 当前待办：M1
 
@@ -75,7 +76,7 @@ M0 已完成。M1 的目标是用已固定的原版 TalkToTheHand 在目标设�
 2. 用合成固定稿做 30–45 分钟故障注入，覆盖蓝牙断连、手机冷杀、手表重启和未封装尾段；原版与补丁的结果分开记录。
 3. 通过依据见 [Benchmark A](03-benchmark.md)；Data Layer 不可用时暂停后续链路并另立传输 ADR，ADR-0002 据实完成取舍。
 
-当前进展（2026-12-03）：原版双端已安装；手机端显示 “Ready to receive recordings”，手表端可见 STANDBY/RECORDING；一次 1.09 秒短录音 chunk 已到手机 `Downloads/TalkToTheHand`。待做：30–45 分钟故障注入、熄屏、手机冷杀、手表重启、删除时机与手机→手表命令方向。
+当前进展（2026-12-03）：原版双端已安装；短录音 Data Layer 冒烟通过；A3 首轮（A3-20261203-01）中熄屏、蓝牙断 60 秒、手机冷杀后首段 21.5 分钟到达手机，但原版约 22 分钟切段，第二段 9:50/2.43MB 在手表重启后丢失，30–45 分钟/≥2 段未达。下一任务：修改上游分段长度与重启恢复，保留原版结果并按相同条件复测；删除时机、手机→手表命令和长录待补。
 
 上游 debug APK 在 `~/WatchAgent-tools/upstream/TalkToTheHand-920b1f1/`（仓库外）；手机全新安装需确认 MIUI“继续安装”弹窗；Mac→手表无线 ADB 当前需手机中继。完整范围见[执行清单 M1](04-execution-plan.md)，不在此复制长期 backlog。
 
