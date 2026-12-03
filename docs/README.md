@@ -28,6 +28,7 @@
 | [开源调研](research/01-open-source-landscape.md) | 哪些上游可复用，证据和许可限制是什么 | 候选、固定版本或许可证变化时 |
 | [双视角审查](reviews/01-product-engineering-review.md) | 当前基线曾解决哪些产品与工程问题 | 历史记录，原则上不回写 |
 | [文档检查器审阅](reviews/02-doc-checker-review.md) | 文档检查器的被审版本、证据与结论是什么 | 被审代码或测试变化时 |
+| [M0-04 空工程审阅](reviews/03-m0-04-shell-review.md) | 空工程首轮发现、修复与复审结论是什么 | 被审代码或修复变化时 |
 | [第三方登记](../THIRD_PARTY_NOTICES.md) | 引入的代码、模型及许可义务是什么 | 固定、增加、升级或移除第三方依赖时 |
 
 ## 事实来源与更新边界
