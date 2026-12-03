@@ -15,7 +15,7 @@
 |---|---|---|
 | 环境安装 | JDK 21、Gradle wrapper 8.9、AGP 8.7.3、Kotlin 2.0.21；Android SDK platform 35、build-tools 35.0.0、platform-tools | 依赖下载缓存与代理要求；SDK 许可已接受 |
 | Wear/Mobile 构建 | `./gradlew :wear:assembleDebug :mobile:assembleDebug` | 双端 APK 路径、包名与签名一致性 |
-| 双端安装与启动 | `adb -s <watch-serial> install -r wear/build/outputs/apk/debug/wear-debug.apk`<br>`adb -s <phone-serial> install -r mobile/build/outputs/apk/debug/mobile-debug.apk`<br>`adb -s <watch-serial> shell am start -W -n com.watchagent/com.watchagent.wear.MainActivity`<br>`adb -s <phone-serial> shell am start -W -n com.watchagent/com.watchagent.mobile.MainActivity` | 两台设备同时在线时必须用 `-s` 指定；两个 APK 同包名同签名，不能安装到同一台设备，重复 `-r` 会覆盖；`adb uninstall com.watchagent` 会删除该端应用数据。2026-12-03 双端安装/启动已通过；Mac↔手表无线单播被隔离，手表需经手机中继（见进展页） |
+| 双端安装与启动 | `adb -s <watch-serial> install -r wear/build/outputs/apk/debug/wear-debug.apk`<br>`adb -s <phone-serial> install -r mobile/build/outputs/apk/debug/mobile-debug.apk`<br>`adb -s <watch-serial> shell am start -W -n com.watchagent/com.watchagent.wear.MainActivity`<br>`adb -s <phone-serial> shell am start -W -n com.watchagent/com.watchagent.mobile.MainActivity` | 两台设备同时在线时必须用 `-s` 指定；两个 APK 同包名同签名，不能安装到同一台设备，重复 `-r` 会覆盖；`adb uninstall com.watchagent` 会删除该端应用数据。M0-04/M0-05 已验证双端安装/启动/首屏与重装；Xiaomi/HyperOS 全新 ADB 安装会弹“继续安装”，需在手机上确认（`adb install --no-streaming` 可稳定复现）；Mac↔手表无线单播被隔离，手表需经手机中继（见进展页） |
 | iMac 后端与 worker | 未建立 | Python 依赖、服务启动、数据目录、数据库迁移和停止方式 |
 | 单元/集成/UI 测试 | 文档检查与文档单元测试已建立；应用测试未建立 | 各层命令、必要设备和报告位置 |
 | 格式、lint、类型检查 | 未建立 | 固定工具版本及单模块/全仓命令 |
@@ -31,7 +31,7 @@
 - 本机 JDK 实际可用路径为 `~/WatchAgent-tools/jdk5/jdk-21.0.13.1+2/Contents/Home`；顶层同名 `jdk-21.0.13.1+2` 是不完整解压（`libjvm.dylib` 签名无效），构建时不要使用。
 - 签名：M0 使用 AGP 调试签名，两模块共用 `~/.android/debug.keystore`；发布签名和离线备份按“受控材料与签名密钥”在真机分发前配置。
 - 已验证：2026-12-02 双端 debug APK 构建成功；包名均为 `com.watchagent`，证书 SHA-256 `3d54cd88...` 一致；启动 Activity 分别为 `com.watchagent.wear.MainActivity` 和 `com.watchagent.mobile.MainActivity`。
-- 已验证（2026-12-03）：双端安装、启动与首屏可见性；手表经临时手机中继。待验证：Data Layer、录音与长录（M1）。
+- 已验证（2026-12-03）：双端安装、启动、首屏可见性与 M0-05 卸载/重装；手表经临时手机中继；手机全新安装需确认 MIUI“继续安装”弹窗。待验证：Data Layer、录音与长录（M1）。
 
 ### 依赖清单
 

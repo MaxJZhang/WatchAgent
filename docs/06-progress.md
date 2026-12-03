@@ -10,16 +10,16 @@
 |---|---|---|
 | 产品与范围 | v0.3 已形成 | [需求基线](00-requirements-baseline.md)、[PRD](01-prd.md) |
 | 系统与数据契约 | v0.3 已形成，尚未由实现验证 | [架构](02-architecture.md)、[ADR](adr/README.md) |
-| 开源选型 | TalkToTheHand 候选 commit 已固定并保存 MIT 全文；ASR/分离/声纹候选已修订，未引入模型权重或锁定默认引擎；均未真机验证 | [固定记录](../third_party/TalkToTheHand.md)、[调研](research/01-open-source-landscape.md)、[第三方登记](../THIRD_PARTY_NOTICES.md) |
+| 开源选型 | TalkToTheHand 候选 commit 已固定并保存 MIT 全文；2026-12-03 已本地编译双端 debug APK，未安装/未真机验证；ASR/分离/声纹候选已修订，未引入模型权重或锁定默认引擎 | [固定记录](../third_party/TalkToTheHand.md)、[调研](research/01-open-source-landscape.md)、[第三方登记](../THIRD_PARTY_NOTICES.md) |
 | 开发环境 | 手表、手机、iMac 与配对事实已登记；受控根目录在本机 `.env` | [开发指南环境表](07-development-guide.md#2-当前环境与待补信息)；磁盘实测 494.4 GB，与需求基线 1 TB 不一致 |
-| 测试材料 | 合成固定稿、35 分钟合成音频、故障记录表和重装/恢复清单已准备；设备重装演练待 M0-05 | [固定稿](../tests/fixtures/synthetic-script.txt)、[故障模板](benchmark/fault-record.md)、[重装清单](runbooks/reinstall-recovery.md)；音频仅在本机 `test-media/generated/` |
+| 测试材料 | 合成固定稿、35 分钟合成音频、故障记录表和重装/恢复清单已准备；M0-05 重装演练已通过 | [固定稿](../tests/fixtures/synthetic-script.txt)、[故障模板](benchmark/fault-record.md)、[重装清单](runbooks/reinstall-recovery.md)；音频仅在本机 `test-media/generated/` |
 | 工程底座 | Git、最小 Wear/Mobile 空工程与 CI 已建立 | [忽略规则](../.gitignore)、[CI 工作流](../.github/workflows/ci.yml)、[构建说明](07-development-guide.md#android-最小空工程)；双端 debug APK 已构建并安装到目标设备启动；仍无产品功能；`cff4369` 的 android job 曾因 `setup-android@v3` 失败，v4 修复后 [CI run 47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 通过 |
 | 自动化质量 | 文档检查（29 个 Markdown）、11 项单元测试与双端 debug 构建本地通过 | 文档检查器审阅（2026-12-02）通过；嵌套 checkout 误扫修复经[独立审阅](reviews/02-doc-checker-review.md)通过；M0-04 代码修复复审通过，真机安装/启动/首屏证据见[03](reviews/03-m0-04-shell-review.md)；CI 的 verify 与 android 在功能分支推送运行 [47114065021](https://github.com/MaxJZhang/WatchAgent/actions/runs/47114065021) 及 main 合并运行 [47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 均通过；无应用自动化测试 |
-| 真机能力 | 空工程双端安装/启动与首屏可见性已验证；手表经临时手机中继 | Data Layer、可见录音、长录、中断恢复均待 M1；Mac↔手表无线直连仍被隔离 |
+| 真机能力 | 空工程双端安装/启动/首屏与 M0-05 重装已验证；手表经临时手机中继 | Data Layer、可见录音、长录、中断恢复均待 M1；Mac↔手表无线直连仍被隔离 |
 | ASR 与摘要 | 未验证 | 无授权真实样本、模型对照、日报样例或质量结果 |
 | 部署与发布 | 仅有空工程 debug APK；无后端、远程入口、发布版本或恢复演练 | 双端空壳 APK 已安装到目标设备；无发布产物 |
 
-**结论：目前完成的是设计和调研，不是可运行产品。首个开发目标是完成 M0，再证伪 Watch7 ↔ 小米的采集与传输风险；不要提前建设声纹、现场回顾或复杂长期记忆。**
+**结论：M0 工程准备已完成，但尚无可运行产品。下一阶段 M1 平台证伪：用已构建的原版 TalkToTheHand 在 Watch7 与小米 17 Ultra 上验证节点发现、Data Layer、可见启动与录音分段；不要提前建设声纹、现场回顾或复杂长期记忆。**
 
 ## 2. 里程碑状态
 
@@ -27,8 +27,8 @@
 
 | 阶段 | 状态 | 已完成事实 | 下一道退出条件 |
 |---|---|---|---|
-| M0 基线与工程准备 | 进行中 | 需求、架构、计划和文档协作规则已写；Git、忽略规则、环境模板与 CI 工作流已建立并通过首次 CI 运行；TalkToTheHand 候选 commit 与许可已固定；目标设备与 iMac 环境事实已登记；合成固定稿/音频、故障记录与重装清单已准备；双端空工程与同签名 APK 已构建并完成真机安装/启动/首屏验收（手表经临时手机中继）；M0-04 代码修复复审通过；双端依赖清单已登记；CI 的 setup-android 弃用问题已修复并通过推送与 main 合并运行 | 受控材料准备；M0-05 设备重装演练 |
-| M1 平台证伪 | 未开始 | 候选底座已调研，ADR-0002 仍为 Proposed | Benchmark A1–A3 真机证据；确定采集底座是否可用 |
+| M0 基线与工程准备 | 已完成 | 需求、架构、计划和文档协作规则已写；Git、忽略规则、环境模板与 CI 工作流已建立并通过首次 CI 运行；TalkToTheHand 候选 commit 与许可已固定；目标设备与 iMac 环境事实已登记；合成固定稿/音频、故障记录与重装清单已准备；双端空工程与同签名 APK 已构建并完成真机安装/启动/首屏验收（手表经临时手机中继）；M0-05 全新克隆、clean 构建与双端卸载-重装-启动-首屏通过；M0-04 代码修复复审通过；双端依赖清单已登记；CI 的 setup-android 弃用问题已修复并通过推送与 main 合并运行 | 已满足；发布签名与离线备份按审阅结论延后至分发前 |
+| M1 平台证伪 | 进行中 | 候选底座已调研；已本地编译固定 commit `920b1f1` 的双端 debug APK 并通过包名/启动 Activity/minSdk/签名校验，未安装/未真机验证；ADR-0002 仍为 Proposed | Benchmark A1–A3 真机证据；确定采集底座是否可用 |
 | M1.5 第一批真实拾音 | 未开始 | 样本与 Nano/Paraformer 快测方法已定义 | 人耳可辨度及两种 ASR 同样本快测 |
 | M2a 可恢复的本地入库 | 未开始 | 清单、副本、回执与删除契约已设计 | Benchmark B、故障注入及恢复报告 |
 | M2b 远程入口 | 未开始 | 云职责已限定 | 独立安全、撤销、断链和恢复补试验收 |
@@ -63,23 +63,18 @@
 | 2026-12-03 | 修复文档检查器误扫嵌套 checkout（如 `.claude/worktrees`）；扫描集合与 `git ls-files '*.md'` 一致 | 28 个 Markdown、11/11 测试通过；独立[Linus审阅](reviews/02-doc-checker-review.md)通过；远程 CI 已通过，真机未验证 |
 | 2026-12-03 | 合并 [PR #2](https://github.com/MaxJZhang/WatchAgent/pull/2)（本分支）与 [PR #1](https://github.com/MaxJZhang/WatchAgent/pull/1) 到 main；main 合并运行 [47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 的 verify 与 android 均通过 | main 为 `b59dca1`；真机安装与首屏可见性未验证 |
 | 2026-12-03 | M0-04 真机验收：双端空壳安装、启动、首屏可见性与同签名覆盖安装通过 | 手机 25128PNA1C / CP2A.260605.016，手表 SM-L310 / BP2A.250325.020.L310ZCS2BZF4；`am start -W` 均 Status ok；截图在受控 evidence 目录；Mac↔手表无线单播被隔离，手表经临时手机 TCP 中继连接；Data Layer 未验证 |
+| 2026-12-03 | M1 准备：本地编译已固定的 TalkToTheHand `920b1f1`，双端 debug APK 通过包名/启动 Activity/minSdk/签名校验 | Wear 1.3.0 (v7) minSdk 30、Mobile 1.2.1 (v6) minSdk 33，包名 `com.jinn.talktothehand`，debug 证书 `3d54cd88…`；产物只在上游目录，未安装/未真机验证；报告在受控 evidence |
+| 2026-12-03 | M0-05 设备重装演练：全新克隆、clean 构建、双端卸载-重装-启动-首屏通过 | clone `ee2fc3d`：29 个 Markdown、11/11 测试；clean build 72 tasks；手机 USB 全新安装需确认 MIUI“继续安装”，`am start -W` Status ok 288 ms；手表经手机中继卸载/重装，Status ok 1229 ms；截图在受控 evidence 目录；手机浅色首屏下状态栏图标对比度低，待 UI 阶段处理；Data Layer 未验证 |
 
-## 4. 当前待办：M0
+## 4. 当前待办：M1
 
-完整范围见[执行清单 M0](04-execution-plan.md)。以下按依赖顺序执行；没有依赖关系的任务可在等待用户或设备时并行推进，但每个任务仍须独立验收。
+M0 已完成。M1 的目标是用已固定的原版 TalkToTheHand 在目标设备上验证平台风险：
 
-| ID | 优先级 | 任务与交付物 | 验收标准 | 状态 |
-|---|---|---|---|---|
-| M0-04 | P0 | 建立最小 Wear/Mobile 空工程及双端签名、构建、安装说明 | 两台目标设备安装并启动空页面；applicationId 与签名匹配；命令写入开发指南 | 已完成：双端安装/启动/首屏可见性通过；同签名覆盖安装通过；手机直连无线 ADB，手表经临时手机中继 |
-| M0-05 | P0 | 准备非敏感固定稿、合成音频、故障记录表及重装/恢复清单 | 私人数据与公开测试材料隔离；可从空环境按说明重装 | 进行中：材料已备；M0-04 已通过，设备重装演练待执行 |
+1. 安装原版双端 APK，记录节点发现、蓝牙双向传输、可见启动、熄屏、真实分段条件和上游删除时机。
+2. 用合成固定稿做 30–45 分钟故障注入，覆盖蓝牙断连、手机冷杀、手表重启和未封装尾段；原版与补丁的结果分开记录。
+3. 通过依据见 [Benchmark A](03-benchmark.md)；Data Layer 不可用时暂停后续链路并另立传输 ADR，ADR-0002 据实完成取舍。
 
-### M0 完成后才启动
-
-1. **M1：**原版 TalkToTheHand 真机基线，随后做 30–45 分钟断连、手机冷杀、手表重启与尾段实验。
-2. **M1.5：**门槛 A 通过并取得本次授权后采集 3–5 个短样本，先判断拾音，再比较 ASR。
-3. **M2a：**只有拾音可用后才建设正式局域网入库；远程公网入口 M2b 独立验收，不阻塞本地日报价值验证。
-
-其余阶段待办以[执行清单](04-execution-plan.md)为准，不在此复制成长期第二 backlog。
+上游 debug APK 在 `~/WatchAgent-tools/upstream/TalkToTheHand-920b1f1/`（仓库外）；手机全新安装需确认 MIUI“继续安装”弹窗；Mac→手表无线 ADB 当前需手机中继。完整范围见[执行清单 M1](04-execution-plan.md)，不在此复制长期 backlog。
 
 ## 5. 当前阻塞与待用户补充
 
@@ -93,16 +88,15 @@ M0-01 已登记手表、手机、iMac 与配对事实；下表只留后续阶段
 | iMac 磁盘实测 494.4 GB 与需求基线 1 TB 不一致 | 存储容量与备份评估 | M1 前确认 |
 | Mac 与手表的无线调试单播被隔离 | M1 安装/调试需要稳定的手表 ADB 路径；当前临时手机中继仅用于验收 | M1 前修复或保留中继方案 |
 | 发布签名密钥与离线备份 | 真机分发与升级安装 | M1 前 |
-| 在本地编译上游 TalkToTheHand 原版的授权 | M1 候选底座编译验证；当前第三方构建执行被本地策略拦截 | M1 前 |
 | LLM API 协议、模型、价格、数据保留配置 | 外部摘要披露、费用和停用路径 | 首次外发前 |
 | 家庭网络公网条件、腾讯云实际配置 | 远程入口部署与安全测试 | M2b 前 |
 | 授权谈话机会及参与者许可 | 真实拾音、ASR、日报与五日试用 | 每个相应实验前 |
 
-M0-04 真机验收已完成：双端安装/启动/首屏可见性与同签名覆盖安装通过。当前未关闭的是 M0-05 设备重装演练、受控发布签名，以及 Mac↔手表无线直连隔离（M1 前处理）。上表其余为环境信息缺口，不应被写成已修复问题。
+M0-04 与 M0-05 已完成：双端安装/启动/首屏与重装演练通过，上游原版 APK 已本地构建。当前未关闭的是 Mac↔手表无线直连隔离（M1 安装/调试前处理）、发布签名与离线备份（分发前）、WPS 路径（M1 前）。上表其余为环境信息缺口，不应被写成已修复问题。
 
 ## 6. 下次更新入口
 
-**下一任务：M0-05 设备重装/恢复演练。**M0-04 已通过：手机无线直连，手表经临时手机中继安装并启动；双端首屏截图在受控 evidence 目录。演练前先决定是修复 Mac↔手表无线隔离还是保留中继；Data Layer 与录音仍待 M1。M0-01 至 M0-04 已完成。
+**下一任务：M1 平台证伪。**上游原版 TalkToTheHand `920b1f1` 的双端 APK 已构建并通过校验，位于 `~/WatchAgent-tools/upstream/TalkToTheHand-920b1f1/`。下一步在双端安装并记录节点发现、Data Layer、可见启动、熄屏、分段与删除；手机全新安装需确认 MIUI“继续安装”，手表 ADB 需经手机中继。Data Layer 未验证前不进入 M1.5；M0-01 至 M0-05 已完成。
 
 每个任务结束时按以下顺序更新本页：
 

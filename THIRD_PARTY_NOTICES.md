@@ -1,10 +1,10 @@
 # 第三方项目与许可证登记
 
-状态：候选登记，更新于 2026-12-03；TalkToTheHand 候选 commit 已固定并保存许可证，尚未 vendored、编译或发布。模型仅完成候选与许可初核，正式引入时补 revision、文件 SHA-256 和依赖许可证。
+状态：候选登记，更新于 2026-12-03；TalkToTheHand 候选 commit 已固定并保存许可证，已本地编译双端 debug APK（未 vendor/发布/真机验证）。模型仅完成候选与许可初核，正式引入时补 revision、文件 SHA-256 和依赖许可证。
 
 | 项目 | 当前用途 | 代码许可 | 注意事项 |
 |---|---|---|---|
-| [TalkToTheHand](https://github.com/romntica/TalkToTheHand) | 拟二开采集底座（未 vendor） | MIT | 固定 commit [920b1f1](third_party/TalkToTheHand.md)；许可全文与修改记录见该文件；真机验证待 M1 |
+| [TalkToTheHand](https://github.com/romntica/TalkToTheHand) | 拟二开采集底座（未 vendor） | MIT | 固定 commit [920b1f1](third_party/TalkToTheHand.md)；许可全文与修改记录见该文件；2026-12-03 本地编译通过；真机验证待 M1 |
 | https://github.com/PaulCoffe/watch-ai-recorder | 校验、接口、页面参考 | MIT | 不采用手机第二路录音 |
 | https://github.com/etticat/clawhark | 长录与表盘参考 | MIT | Drive 不进入首版 |
 | https://github.com/BasedHardware/omi | 人物、日报、任务设计参考 | MIT | 后端依赖逐项审查 |
