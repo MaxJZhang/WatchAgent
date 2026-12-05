@@ -33,6 +33,27 @@
 - 已验证：2026-12-02 双端 debug APK 构建成功；包名均为 `com.watchagent`，证书 SHA-256 `3d54cd88...` 一致；启动 Activity 分别为 `com.watchagent.wear.MainActivity` 和 `com.watchagent.mobile.MainActivity`。
 - 已验证（2026-12-03）：双端安装、启动、首屏可见性与 M0-05 卸载/重装；手表经临时手机中继；手机全新安装需确认 MIUI“继续安装”弹窗。待验证：Data Layer、录音与长录（M1）。
 
+### 手表 ADB 连接（M1）
+
+Mac 与手表之间的无线单播曾被隔离；手表重启后无线调试关闭，重新打开时端口会变。以手表无线调试页面或 `dns-sd -L adb-<serial>-… _adb-tls-connect._tcp local` 解析出的 `IP:端口` 为准，每次重新搭建。
+
+Mac 能直连手机 Wi-Fi 时：
+
+```bash
+adb -s <phone-serial> shell 'nc -4 -L -p 5581 /system/bin/nc -4 <watch-ip> <watch-port>'
+adb connect <phone-ip>:5581
+```
+
+Mac 与手机不在同一网段时（2026-12-05 A3 复测实测），用 USB 隧道，不依赖 Mac 与手机的局域网。第一条命令会在手机侧持续运行，放在单独终端或后台：
+
+```bash
+adb -s <phone-serial> shell 'nc -4 -L -p 5581 /system/bin/nc -4 <watch-ip> <watch-port>'
+adb -s <phone-serial> forward tcp:5590 tcp:5581
+adb connect 127.0.0.1:5590
+```
+
+手表熄屏或重启会断开；重新打开无线调试后端口变化，必须重建中继。录音期间保持手表充电可减少断连。
+
 ### 依赖清单
 
 2026-12-03 由 `debugRuntimeClasspath` 解析；直接依赖均声明 Apache-2.0（以 Gradle 缓存 POM 为准）。升级、新增或移除依赖时更新本表，新引入项目同时登记到[第三方登记](../THIRD_PARTY_NOTICES.md)。
