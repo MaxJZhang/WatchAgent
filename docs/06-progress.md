@@ -1,6 +1,6 @@
 # Watch Agent 开发进展
 
-更新日期：2026-12-03 · 当前阶段：**M0 工程准备，进行中** · 规范基线：v0.3
+更新日期：2026-12-05 · 当前阶段：**M1 平台证伪，进行中** · 规范基线：v0.3
 
 > 本页是项目状态的唯一日常总账。[执行清单](04-execution-plan.md)定义完整阶段计划，本页只记录实际完成、当前可执行任务、阻塞和下一步。没有证据的项目不标完成，不填写没有依据的百分比。
 
@@ -10,16 +10,16 @@
 |---|---|---|
 | 产品与范围 | v0.3 已形成 | [需求基线](00-requirements-baseline.md)、[PRD](01-prd.md) |
 | 系统与数据契约 | v0.3 已形成，尚未由实现验证 | [架构](02-architecture.md)、[ADR](adr/README.md) |
-| 开源选型 | TalkToTheHand 候选 commit 已固定并保存 MIT 全文；双端 debug APK 已本地编译、安装并完成短录音 Data Layer 冒烟；完整 M1 故障注入未做；ASR/分离/声纹候选已修订，未引入模型权重或锁定默认引擎 | [固定记录](../third_party/TalkToTheHand.md)、[调研](research/01-open-source-landscape.md)、[第三方登记](../THIRD_PARTY_NOTICES.md) |
+| 开源选型 | TalkToTheHand 候选 commit 已固定并保存 MIT 全文；双端 debug APK 已本地编译、安装并完成短录音 Data Layer 冒烟；A3 配置复测已跑通 2 MB 分段、应用打开恢复与 ACK 删除，但蓝牙断连静默丢音、重启启动依赖电池白名单；ASR/分离/声纹候选已修订，未引入模型权重或锁定默认引擎 | [固定记录](../third_party/TalkToTheHand.md)、[调研](research/01-open-source-landscape.md)、[第三方登记](../THIRD_PARTY_NOTICES.md) |
 | 开发环境 | 手表、手机、iMac 与配对事实已登记；受控根目录在本机 `.env` | [开发指南环境表](07-development-guide.md#2-当前环境与待补信息)；磁盘实测 494.4 GB，与需求基线 1 TB 不一致 |
 | 测试材料 | 合成固定稿、35 分钟合成音频、故障记录表和重装/恢复清单已准备；M0-05 重装演练已通过 | [固定稿](../tests/fixtures/synthetic-script.txt)、[故障模板](benchmark/fault-record.md)、[重装清单](runbooks/reinstall-recovery.md)；音频仅在本机 `test-media/generated/` |
 | 工程底座 | Git、最小 Wear/Mobile 空工程与 CI 已建立 | [忽略规则](../.gitignore)、[CI 工作流](../.github/workflows/ci.yml)、[构建说明](07-development-guide.md#android-最小空工程)；双端 debug APK 已构建并安装到目标设备启动；仍无产品功能；`cff4369` 的 android job 曾因 `setup-android@v3` 失败，v4 修复后 [CI run 47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 通过 |
 | 自动化质量 | 文档检查（29 个 Markdown）、11 项单元测试与双端 debug 构建本地通过 | 文档检查器审阅（2026-12-02）通过；嵌套 checkout 误扫修复经[独立审阅](reviews/02-doc-checker-review.md)通过；M0-04 代码修复复审通过，真机安装/启动/首屏证据见[03](reviews/03-m0-04-shell-review.md)；CI 的 verify 与 android 在功能分支推送运行 [47114065021](https://github.com/MaxJZhang/WatchAgent/actions/runs/47114065021) 及 main 合并运行 [47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 均通过；无应用自动化测试 |
-| 真机能力 | 空工程安装/重装已验证；原版双端安装、短录音 Data Layer 冒烟通过；A3 首轮首段 21.5 分钟在熄屏/蓝牙/手机冷杀后到达，但分段长度与重启尾段不达标 | 补丁分段/重启恢复并复测；删除、长录、手机→手表命令待 M1；Mac↔手表无线直连仍被隔离 |
+| 真机能力 | 空工程与原版双端安装已验证；A3 首轮尾段已找回（2,429,255 B/594.40 s，SHA `a413f5a5…`），应用打开可恢复 `_temp`→`_recovered` 并重传、ACK 后删除；A3 配置复测收到 2 个完整 2 MB 段（568 s/510 s）；首段墙钟/解码差约 52 s，上游 VAD 丢静音且无缺口记录；未加电池白名单时手表重启不恢复/不重传，加白名单后恢复与重传生效（0 B 文件也被传输）但未自动开录；补丁版 A3P-20261205-01：3 个 511 s 段（解码差 +2.5~+6.1 s）、重启尾段 32.02 s 恢复重传；BootRecovery 自动创建会话但 PAUSED，RESUME 后继续；重启后首段待观察 | 修复重启后自动开录暂停、补测重启后首段与长录；删除、手机→手表命令待 M1；Mac↔手表无线直连仍被隔离 |
 | ASR 与摘要 | 未验证 | 无授权真实样本、模型对照、日报样例或质量结果 |
 | 部署与发布 | 仅有空工程 debug APK；无后端、远程入口、发布版本或恢复演练 | 双端空壳 APK 已安装到目标设备；无发布产物 |
 
-**结论：M0 工程准备已完成，但尚无可运行产品。下一阶段 M1 平台证伪：用已构建的原版 TalkToTheHand 在 Watch7 与小米 17 Ultra 上验证节点发现、Data Layer、可见启动与录音分段；不要提前建设声纹、现场回顾或复杂长期记忆。**
+**结论：M0 工程准备已完成，M1 平台证伪进行中。2026-12-05 的原版与补丁版 A3 复测已完成主要取证：补丁把时间轴差从 52 s 降到 2.5–6.1 s，重启尾段 32.02 s 恢复重传；剩余问题是重启后自动开录会话进入 PAUSED。按用户暂停指令，后续修复与重启后首段复测留待下次；门槛 A 未通过前不进入 M1.5。**
 
 ## 2. 里程碑状态
 
@@ -28,7 +28,7 @@
 | 阶段 | 状态 | 已完成事实 | 下一道退出条件 |
 |---|---|---|---|
 | M0 基线与工程准备 | 已完成 | 需求、架构、计划和文档协作规则已写；Git、忽略规则、环境模板与 CI 工作流已建立并通过首次 CI 运行；TalkToTheHand 候选 commit 与许可已固定；目标设备与 iMac 环境事实已登记；合成固定稿/音频、故障记录与重装清单已准备；双端空工程与同签名 APK 已构建并完成真机安装/启动/首屏验收（手表经临时手机中继）；M0-05 全新克隆、clean 构建与双端卸载-重装-启动-首屏通过；M0-04 代码修复复审通过；双端依赖清单已登记；CI 的 setup-android 弃用问题已修复并通过推送与 main 合并运行 | 已满足；发布签名与离线备份按审阅结论延后至分发前 |
-| M1 平台证伪 | 进行中 | 候选底座已调研；固定 commit `920b1f1` 双端 debug APK 已编译并安装；短录音 Data Layer 冒烟通过；A3 首轮故障注入中，熄屏/蓝牙断 60 秒/手机冷杀后首段 21.5 分钟到达手机，但原版约 22 分钟才切段，第二段 9:50/2.43MB 在手表重启后丢失；上游已内置 `max_chunk_mb`（默认 5MB）与 `auto_start_enabled`（默认关）；30–45 分钟/≥2 段未达；ADR-0002 仍为 Proposed | 配置约 2MB 分段 + Auto Start 并复测 A1–A3；确定采集底座是否可用 |
+| M1 平台证伪 | 进行中 | 固定 commit `920b1f1` 双端已安装；短录音 Data Layer 冒烟通过；A3 首轮尾段已在手表找回（594.40 s）并经应用打开重传成功；配置 2 MB + Auto Start 后 A3-20261205-01 收到 2 个完整段（515.73 s/514.89 s），重启尾段 488.35 s 经打开应用恢复并 SHA 一致；首段墙钟/解码差约 52 s，上游 VAD 丢静音且无缺口记录；未加白名单重启无恢复，加白名单后重启恢复/重传生效（0 B 文件也被传）但 Activity 桥未自动开录；补丁 `4eeecc8` 已安装并完成 A3P-20261205-01：3 个 511 s 段，时间轴差降至 +2.5~+6.1 s，重启尾段 32.02 s 恢复重传；BootRecovery 自动创建会话但 PAUSED，RESUME 后继续；重启后首段待观察；ADR-0002 仍为 Proposed | 修复重启后自动开录暂停并补测重启后首段与长录；确定采集底座是否可用 |
 | M1.5 第一批真实拾音 | 未开始 | 样本与 Nano/Paraformer 快测方法已定义 | 人耳可辨度及两种 ASR 同样本快测 |
 | M2a 可恢复的本地入库 | 未开始 | 清单、副本、回执与删除契约已设计 | Benchmark B、故障注入及恢复报告 |
 | M2b 远程入口 | 未开始 | 云职责已限定 | 独立安全、撤销、断链和恢复补试验收 |
@@ -67,6 +67,12 @@
 | 2026-12-03 | M0-05 设备重装演练：全新克隆、clean 构建、双端卸载-重装-启动-首屏通过 | clone `ee2fc3d`：29 个 Markdown、11/11 测试；clean build 72 tasks；手机 USB 全新安装需确认 MIUI“继续安装”，`am start -W` Status ok 288 ms；手表经手机中继卸载/重装，Status ok 1229 ms；截图在受控 evidence 目录；手机浅色首屏下状态栏图标对比度低，待 UI 阶段处理；Data Layer 未验证 |
 | 2026-12-03 | M1 冒烟：原版双端安装、可见录音与手表→手机 Data Layer 传输 | 手机 1.2.1、手表 1.3.0；手机经 USB+MIUI 确认，手表经手机 USB 中继（61MB push install）；2 秒短录音生成 4,383 B AAC，手机 Downloads 收到并解码为 16kHz mono 1.088s/32.2kbps；完整故障注入/删除/熄屏未验证 |
 | 2026-12-03 | M1 A3 首轮故障注入：屏幕熄灭、蓝牙断 60 秒、手机冷杀；手表重启尾段丢失 | 手机收到首段 21.5 分钟音频（5.25MB AAC 16kHz mono 32.5kbps）；原版约 22 分钟切段，23:10 自动开新段，第二段 9:50/2.43MB 暂停后随手表重启丢失；30–45 分钟/≥2 段未达；当前音频 2240.48s 与 M0-05 记录的 2100.096s 不一致；原始日志/音频在私有 evidence；上游已内置 `max_chunk_mb`/`auto_start_enabled`，待配置 2MB+Auto Start 复测 |
+| 2026-12-05 | A3 首轮尾段找回：手表 `filesDir` 中的 `20261203_231018_recovered.aac` 为 2,429,255 B/594.40 s，SHA-256 `a413f5a5…` | 首轮“第二段丢失”修正为文件留在手表：Auto Start 关闭且应用未运行故未重传；应用进程重启后重传成功，手机/手表 SHA 一致，ACK 后手表删除；期间 WorkManager 曾残留 RUNNING 状态，force-stop 后恢复 |
+| 2026-12-05 | A3 配置复测 A3-20261205-01：手机 Settings 写入并核实 `max_chunk_mb=2`、`auto_start_enabled=true`；37 分钟合成音频，覆盖熄屏、蓝牙断 61 s、手机应用冷杀、t+25 min 手表重启 | 手机收到 2 个完整段：`20261205_111245_568s.aac` 2,101,544 B/515.73 s（SHA `d8ac6f1e…`）、`20261205_112214_510s.aac` 2,103,113 B/514.89 s（SHA `4e220e89…`）；首段文件名 568 s 与解码差约 52 s，上游 VAD 长静音停止写入且不记录缺口，差值落在蓝牙断连窗口但无法判断该区间是静音还是丢音；重启尾段 2,004,009 B/488.35 s 未自动恢复，打开应用后 `_temp`→`_recovered` 重传（SHA `9362919e…` 一致）并 ACK 删除；首次尝试因残留 HFP 通话占用音频焦点中止 |
+| 2026-12-05 | 电池白名单重启复测：加入 `deviceidle` 白名单后手动开录 9 s（`_temp` 0 B）并重启手表 | 重启后手机收到 `20261205_123242_recovered.aac`（0 B，界面 Saved），BootReceiver 恢复/重传路径执行；未加白名单的同条件重启无进程、无恢复、无重传；用户确认重启后未自动开录（Activity 桥后台启动被拦截）；0 B 文件不应传输，已入补丁 |
+| 2026-12-05 | M1 采集补丁：标准模式写入全部 PCM、BootReceiver goAsync + 直接前台服务、首次请求电池白名单、0 B 丢弃、传输超时、锁时间格式 | 上游本地分支 `watchagent-m1-patches` commit `4eeecc8`（基线 `920b1f1`）；补丁文件 `third_party/patches/m1-capture-reliability.patch` SHA-256 `1566876a…`；双端构建通过，patched Wear APK 61,389,799 B SHA-256 `a1b3b0c5…`；已安装并按 A3P-20261205-01 复测 |
+| 2026-12-05 | A3 补丁复测 A3P-20261205-01：手机热点 + USB 隧道连接，补丁版 Wear APK 覆盖安装；2 MB + Auto Start，白名单预先授予；37 分钟音频与相同故障序列 | 3 个完整段均以 511 s 命名，解码 515.22/517.11/513.54 s（差 +2.5~+6.1 s；未补丁首段为 −52 s）；蓝牙断连与手机冷杀期间继续录音；重启前第四段 32.02 s 截断，重启后作为 `20261205_132159_recovered.aac` 130,384 B 重传（SHA `97d9a06d…`）；BootRecovery 自动创建新会话但显示 PAUSED，用户 RESUME 后 RECORDING；重启后首段待观察；0 B 未触发 |
+| 2026-12-05 | 开发指南补充手表 ADB 连接：手机 nc 中继与 `adb forward` USB 隧道 | 复测中 Mac 与手机不在同一网段，USB 隧道可用；文档检查与单元测试在本次分支提交中运行 |
 
 ## 4. 当前待办：M1
 
@@ -76,16 +82,15 @@ M0 已完成。M1 的目标是用已固定的原版 TalkToTheHand 在目标设�
 2. 用合成固定稿做 30–45 分钟故障注入，覆盖蓝牙断连、手机冷杀、手表重启和未封装尾段；原版与配置复测的结果分开记录。
 3. 通过依据见 [Benchmark A](03-benchmark.md)；Data Layer 不可用时暂停后续链路并另立传输 ADR，ADR-0002 据实完成取舍。
 
-当前进展（2026-12-03）：原版双端已安装；短录音 Data Layer 冒烟通过；A3 首轮（A3-20261203-01）中熄屏、蓝牙断 60 秒、手机冷杀后首段 21.5 分钟到达手机，但原版约 22 分钟切段，第二段 9:50/2.43MB 在手表重启后丢失，30–45 分钟/≥2 段未达。上游代码已内置 `max_chunk_mb`（默认 5MB，约 22 分钟）与 `auto_start_enabled`（默认关）+ `BootReceiver`/`FileTransferManager`；下一轮无需改代码，改为配置约 2MB 分段、开启 Auto Start 后按相同条件复测；删除时机、手机→手表命令和长录待补。
+当前进展（2026-12-05）：原版 A3-20261205-01 与补丁版 A3P-20261205-01 均已完成主要取证。补丁版 3 个 511 s 段的时间轴差为 +2.5~+6.1 s（原版首段为 −52 s），重启尾段 32.02 s 恢复重传；BootRecovery 自动创建会话但 PAUSED，用户 RESUME 后继续。用户已要求暂停开发并同步 GitHub；重启后首段、长录与删除时机留待下次。
 
-下次继续（2026-12-03 收尾）：
+下次继续：
 
-1. 手表充电/亮屏，开发者选项 → 无线调试打开；用手机 USB 中继启动手表端应用。
-2. 手机端 Settings 拉取配置，chunk 设 2MB、Auto Start 开启并保存；用 `run-as com.jinn.talktothehand cat /data/user_de/0/com.jinn.talktothehand/shared_prefs/recorder_config.xml` 验证 `max_chunk_mb` 与 `auto_start_enabled`（路径以设备为准）。
-3. 用相同合成音频和故障序列重跑 A3（Run ID `A3-20261204-01`），重点检查 4–5 个约 8 分钟段、重启后自动恢复、pending chunk 重传；启动手表应用后检查其 filesDir 是否有首轮第二段 `_temp/_recovered` 文件。
-4. 首轮原始证据/报告在私有 evidence：`m1-fault-report-A3-20261203-01.md`、`m1-run-main.aac`、`m1-fault-run-20261203.log`；重跑脚本 `m1-fault-run.py`。
+1. 修复重启后自动开录的暂停：检查音频焦点与残留 HFP 通话，让 BootRecovery 在焦点恢复后自动 RESUME，而不是停在 PAUSED。
+2. 复测重启后首段与长录，补测删除时机、手机→手表命令；通过后判定 M1 并完成 ADR-0002 取舍。
+3. 证据（私有）：`m1-fault-report-A3P-20261205-01.md`、`m1-fault-run-20261205-patched.log`、`m1-A3P-20261205-*.aac`；原版报告/日志同名不带 `A3P`；脚本 `m1-fault-run-20261205.py`。
 
-上游 debug APK 在 `~/WatchAgent-tools/upstream/TalkToTheHand-920b1f1/`（仓库外）；手机全新安装需确认 MIUI“继续安装”弹窗；Mac→手表无线 ADB 当前需手机中继。完整范围见[执行清单 M1](04-execution-plan.md)，不在此复制长期 backlog。
+上游 debug APK 在 `~/WatchAgent-tools/upstream/TalkToTheHand-920b1f1/`（仓库外）；手机全新安装需确认 MIUI“继续安装”弹窗；Mac→手表无线 ADB 需手机中继，Mac 与手机不同网段时用 USB `adb forward` 隧道。完整范围见[执行清单 M1](04-execution-plan.md)，不在此复制长期 backlog。
 
 ## 5. 当前阻塞与待用户补充
 
@@ -103,11 +108,11 @@ M0-01 已登记手表、手机、iMac 与配对事实；下表只留后续阶段
 | 家庭网络公网条件、腾讯云实际配置 | 远程入口部署与安全测试 | M2b 前 |
 | 授权谈话机会及参与者许可 | 真实拾音、ASR、日报与五日试用 | 每个相应实验前 |
 
-M0-04 与 M0-05 已完成：双端安装/启动/首屏与重装演练通过，上游原版 APK 已本地构建。当前未关闭的是 Mac↔手表无线直连隔离（M1 安装/调试前处理）、发布签名与离线备份（分发前）、WPS 路径（M1 前）。上表其余为环境信息缺口，不应被写成已修复问题。
+M0-04 与 M0-05 已完成：双端安装/启动/首屏与重装演练通过，上游原版 APK 已本地构建。当前未关闭的是 Mac↔手表无线直连隔离（2026-12-05 用手机 nc 中继 + USB `adb forward` 隧道绕开，见开发指南）、发布签名与离线备份（分发前）、WPS 路径（M1 前）。上表其余为环境信息缺口，不应被写成已修复问题。
 
 ## 6. 下次更新入口
 
-**下一任务：M1 平台证伪。**上游原版 TalkToTheHand `920b1f1` 的双端 APK 已构建并通过校验，位于 `~/WatchAgent-tools/upstream/TalkToTheHand-920b1f1/`。下一步在双端安装并记录节点发现、Data Layer、可见启动、熄屏、分段与删除；手机全新安装需确认 MIUI“继续安装”，手表 ADB 需经手机中继。Data Layer 未验证前不进入 M1.5；M0-01 至 M0-05 已完成。
+**下一任务：修复补丁版重启后自动开录的 PAUSED 并完成 A3 收尾。**补丁 `4eeecc8` 已解决时间轴与重启恢复（3×511 s、差 +2.5~+6.1 s、尾段 32.02 s 重传）；剩余问题是 BootRecovery 创建会话后进入 PAUSED（疑似音频焦点/残留 HFP）以及重启后首段未验证。修复并复测后再判定 M1 与 ADR-0002；不进入 M1.5。M0-01 至 M0-05 已完成。
 
 每个任务结束时按以下顺序更新本页：
 
