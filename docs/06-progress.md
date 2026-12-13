@@ -103,7 +103,7 @@ M0 已完成。M1 的目标是用已固定的原版 TalkToTheHand 在目标设�
 
 1. 传输故障注入（关闭失败、短读、对端停止读取、0 B、重复 ACK）在合成材料上执行，确认无成功回执时源文件保留。
 2. 补测删除时机、手机→手表命令。
-3. 决定是否接受“重启后一次可见交互”的 Android 16 限制；完成 ADR-0002 取舍，再判定 M1。
+3. 已接受 Android 16 下“重启后一次可见交互”（2026-12-13）；完成剩余故障路径测试后转 ADR-0002 Accepted，再判定 M1。
 4. 证据（私有）：`m1-fault-report-A3H2-20261213-02.md`、`m1-fault-run-20261213-hardening2.log`、`m1-A3H2-20261213-*.aac`（6 个）；A3H 报告 `m1-fault-report-A3H-20261213-01.md`；脚本 `m1-fault-run-20261213-hardening2.py`。
 
 上游 debug APK 在 `~/WatchAgent-tools/upstream/TalkToTheHand-920b1f1/`（仓库外）；手机全新安装需确认 MIUI“继续安装”弹窗；Mac→手表无线 ADB 需手机中继，Mac 与手机不同网段时用 USB `adb forward` 隧道。完整范围见[执行清单 M1](04-execution-plan.md)，不在此复制长期 backlog。
