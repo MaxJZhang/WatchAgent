@@ -11,7 +11,7 @@
 
 - 阅读 `git diff 920b1f1..c20f7cf` 及调用链：手机 `VoiceRecordingListenerService`、`MainActivity`、manifest；手表 `FileTransferManager`、`RecordingGuardian`、`BootReceiver`、`TransferAckListenerService`、`VoiceRecorder`、`VoiceRecorderService`、`SessionLock`、`RecorderConfig`、`ConfigListenerService`。
 - 核对 channel path 与 manifest `pathPrefix`、旧路径兼容、ACK 删除路径、WorkManager 复制超时、音频焦点与重启恢复。
-- 本记录只覆盖代码审查；A3 真机结论仍以[进展页](../06-progress.md#4-当前待办m1)为准。
+- 本记录只覆盖代码审查；A3 真机结论仍以[进展页](../06-progress.md#4-当前待办m15)为准。
 
 ## 2. 阻断项与处理
 
