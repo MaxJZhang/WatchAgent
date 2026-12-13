@@ -13,10 +13,10 @@
 
 1. 安装 Git 和 Python 3.10+；CI 使用 Python 3.14。
 2. `git clone https://github.com/MaxJZhang/WatchAgent.git`
-3. 进入目录，复制 `.env.example` 为 `.env`，填写 `WATCHAGENT_PRIVATE_DIR` 和 WPS 原音路径；不要提交 `.env`。
+3. 进入目录，按[开发指南](../07-development-guide.md#4-分支提交与-pr)安装本地推送钩子，复制 `.env.example` 为 `.env`，填写 `WATCHAGENT_PRIVATE_DIR` 和 WPS 原音路径；不要提交 `.env`。
 4. 运行 `python3 scripts/check_docs.py`。
 5. 运行 `python3 -m unittest discover -s tests -v`。
-6. 预期：文档链接/锚点通过，全部单元测试通过；CI 在 push/PR 运行同一组命令。
+6. 预期：文档链接/锚点通过，全部单元测试通过；CI 在 main 推送、PR 和手动触发时 运行同一组命令。
 
 ## 3. 恢复私有材料
 

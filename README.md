@@ -2,13 +2,13 @@
 
 个人语音记录与回顾工具：三星 Galaxy Watch7 录音，经小米手机传到 iMac，完成转写、说话人区分、人物确认、日报和待办，再在手机与手表上展示。
 
-**当前状态：M1 平台证伪进行中（2026-12-05，本轮暂停）。空工程与原版 TalkToTheHand `920b1f1` 均已在 Watch7 与小米 17 Ultra 上完成安装与短录音 Data Layer 冒烟；首轮“丢失”的手表尾段已找回（2,429,255 B/594.40 s，SHA-256 一致）并经应用打开恢复重传，ACK 后删除。A3 原版配置复测收到 2 个完整段（515.73 s/514.89 s），但首段墙钟/解码差约 52 s（上游 VAD 丢静音且无缺口记录），重启恢复依赖电池白名单。补丁 `4eeecc8` 已安装并完成 A3P-20261205-01：3 个 511 s 段，时间轴差降至 2.5–6.1 s，重启尾段 32.02 s 恢复重传；BootRecovery 自动创建会话但进入 PAUSED，RESUME 后继续，重启后首段待观察。剩余修复与收尾留待下次；门槛 A 未通过前不进入 M1.5。仓库仍无产品功能或应用自动化测试；CI 运行文档检查、单元测试和双端构建。**
+当前处于 **M1 平台证伪**。本仓库的 Wear 和 Mobile 是最小工程。采集实验使用[固定上游及补丁](third_party/TalkToTheHand.md)，提前删除、私有存储和重启恢复问题待处理，门槛 A 尚未通过。实测数据与下一步见[开发进展](docs/06-progress.md)。
 
-**日常进展与下一步见 [开发进展](docs/06-progress.md)；开始开发前请读 [开发指南](docs/07-development-guide.md)。**
+默认本地开发。仅在大功能验收通过或用户明确要求同步时推送。首次克隆请按[开发指南](docs/07-development-guide.md#4-分支提交与-pr)安装本地推送钩子。
 
 ## 快速检查
 
-当前唯一可运行的检查是文档链接/锚点与对应单元测试，需要 Python 3.10+：
+使用 Python 3.10+。文档改动只运行链接检查，工具或测试有变化时再运行相关测试：
 
 ```bash
 git clone https://github.com/MaxJZhang/WatchAgent.git
@@ -17,7 +17,7 @@ python3 scripts/check_docs.py
 python3 -m unittest discover -s tests -v
 ```
 
-CI（[ci.yml](.github/workflows/ci.yml)）在 push 和 PR 时运行同一组命令，并运行双端 debug 构建。私有材料、密钥和本地配置不进入仓库；约定见[开发指南](docs/07-development-guide.md)。
+CI（[ci.yml](.github/workflows/ci.yml)）在 PR、main 推送和手动触发时运行基础检查，按改动范围构建 Android。私有材料、密钥和本地配置不进入仓库；约定见[开发指南](docs/07-development-guide.md)。
 
 Android 空工程构建（需 JDK 21 与 Android SDK 35）：
 
