@@ -1,0 +1,673 @@
+From 9cb689202f853d1fa707894fb025294eba249e43 Mon Sep 17 00:00:00 2001
+From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 16:14:17 +0800
+Subject: [PATCH] M1: keep watch source until transfer verified, private phone
+ storage
+
+- Phone: copy to app-private files/recordings (audio) and files/logs
+  (telemetry), fsync and rename before sending the ACK; verify the byte
+  count against the size segment in the channel path, so close failures
+  and short reads never acknowledge a partial file.
+- Watch: send the expected size in the channel path, compare copied
+  bytes, and close the channel from a watchdog when a blocking copyTo
+  exceeds the timeout so WorkManager retries and keeps the source.
+- Boot recovery: keep empty files instead of deleting them, skip them
+  for transfer, and re-request audio focus after a permanent loss so a
+  boot-recovery session resumes instead of staying PAUSED.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../VoiceRecordingListenerService.kt          | 201 +++++++-----------
+ .../presentation/FileTransferManager.kt       |  58 +++--
+ .../presentation/RecordingGuardian.kt         |  26 ++-
+ .../presentation/VoiceRecorder.kt             | 110 +++++++---
+ 4 files changed, 219 insertions(+), 176 deletions(-)
+
+diff --git a/mobile/src/main/java/com/jinn/talktothehand/VoiceRecordingListenerService.kt b/mobile/src/main/java/com/jinn/talktothehand/VoiceRecordingListenerService.kt
+index a71da98..fb5e69c 100644
+--- a/mobile/src/main/java/com/jinn/talktothehand/VoiceRecordingListenerService.kt
++++ b/mobile/src/main/java/com/jinn/talktothehand/VoiceRecordingListenerService.kt
+@@ -1,12 +1,6 @@
+ package com.jinn.talktothehand
+ 
+-import android.content.ContentUris
+-import android.content.ContentValues
+ import android.content.Intent
+-import android.net.Uri
+-import android.os.Build
+-import android.os.Environment
+-import android.provider.MediaStore
+ import android.util.Log
+ import com.google.android.gms.tasks.Tasks
+ import com.google.android.gms.wearable.ChannelClient
+@@ -15,7 +9,10 @@ import com.google.android.gms.wearable.Wearable
+ import com.google.android.gms.wearable.WearableListenerService
+ import java.io.File
+ import java.io.FileOutputStream
++import java.io.IOException
+ import java.nio.charset.StandardCharsets
++import java.nio.file.Files
++import java.nio.file.StandardCopyOption
+ import java.text.SimpleDateFormat
+ import java.util.Date
+ import java.util.Locale
+@@ -25,22 +22,22 @@ import java.util.concurrent.TimeUnit
+ 
+ /**
+  * Service to listen for incoming voice recordings and telemetry logs from the Wear OS device.
+- * Optimized for Android 14+ with enhanced resource management and data isolation.
++ * Saves to app-private storage and only acknowledges a file after it is fully on disk.
+  */
+ class VoiceRecordingListenerService : WearableListenerService() {
+ 
+     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+-    
++
+     companion object {
+         const val TAG = "VoiceListener"
+         const val ACTION_TRANSFER_STATUS = "com.jinn.talktothehand.TRANSFER_STATUS"
+         const val EXTRA_STATUS = "status"
+         const val EXTRA_FILENAME = "filename"
+-        
++
+         const val STATUS_STARTED = "STARTED"
+         const val STATUS_COMPLETED = "COMPLETED"
+         const val STATUS_FAILED = "FAILED"
+-        
++
+         const val ACTION_CONFIG_RECEIVED = "com.jinn.talktothehand.CONFIG_RECEIVED"
+         const val EXTRA_CONFIG_DATA = "config_data"
+ 
+@@ -51,8 +48,10 @@ class VoiceRecordingListenerService : WearableListenerService() {
+         // ACK Paths (Synchronized with Wear constants)
+         private const val PATH_VOICE_ACK = "/voice_recording_ack"
+         private const val PATH_TELEMETRY_ACK = "/telemetry_ack"
+-        
++
+         private const val CHANNEL_TIMEOUT_MS = 10000L
++        private const val RECORDINGS_DIR = "recordings"
++        private const val LOGS_DIR = "logs"
+     }
+ 
+     override fun onMessageReceived(messageEvent: MessageEvent) {
+@@ -74,93 +73,91 @@ class VoiceRecordingListenerService : WearableListenerService() {
+ 
+     override fun onChannelOpened(channel: ChannelClient.Channel) {
+         super.onChannelOpened(channel)
+-        
++
+         val isAudio = channel.path.startsWith(PATH_VOICE_RECORDING)
+         val isLog = channel.path.startsWith(PATH_TELEMETRY_LOG)
+ 
+         // Only handle registered paths
+         if (!isAudio && !isLog) return
+ 
+-        Log.d(TAG, "Channel opened: ${channel.path}")
+-
+         val rawFileName = channel.path.substringAfterLast("/", "Unknown")
++        val fileName = File(rawFileName).name
++        if (fileName != rawFileName || fileName.isBlank() || fileName == "." || fileName == "..") {
++            Log.e(TAG, "Rejecting unsafe file name: $rawFileName")
++            sendTransferStatus(STATUS_FAILED, rawFileName)
++            return
++        }
++        val expectedSize = parseExpectedSize(channel.path, isLog)
++
++        Log.d(TAG, "Channel opened: ${channel.path} (expected size: $expectedSize)")
+         sendTransferStatus(STATUS_STARTED, rawFileName)
+ 
+         val channelClient = Wearable.getChannelClient(this)
+         val senderNodeId = channel.nodeId
+ 
+         executor.execute {
++            val targetDir = File(filesDir, if (isLog) LOGS_DIR else RECORDINGS_DIR)
++            val target = File(targetDir, fileName)
++            val temp = File(targetDir, ".$fileName.part")
+             try {
+-                val inputStream = Tasks.await(channelClient.getInputStream(channel), CHANNEL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+-
+-                // Define destination folder based on data type. 
+-                // Telemetry logs are stored in the 'Logs' subfolder of the main 'TalkToTheHand' directory.
+-                val relativePath = if (isLog) {
+-                    "${Environment.DIRECTORY_DOWNLOADS}/TalkToTheHand/Logs"
+-                } else {
+-                    "${Environment.DIRECTORY_DOWNLOADS}/TalkToTheHand"
++                if (!targetDir.isDirectory && !targetDir.mkdirs()) {
++                    throw IOException("Cannot create directory $targetDir")
+                 }
+ 
+-                val mimeType = if (isLog) "text/plain" else "audio/aac"
+-
+-                val resolver = contentResolver
+-                val contentValues = ContentValues().apply {
+-                    put(MediaStore.MediaColumns.DISPLAY_NAME, rawFileName)
+-                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+-                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+-                        put(MediaStore.MediaColumns.IS_PENDING, 1)
++                val inputStream = Tasks.await(
++                    channelClient.getInputStream(channel),
++                    CHANNEL_TIMEOUT_MS,
++                    TimeUnit.MILLISECONDS
++                )
++
++                // Success only after both streams closed cleanly: a close failure would
++                // otherwise ACK a partial file and make the watch delete its only copy.
++                val copied = inputStream.use { input ->
++                    FileOutputStream(temp).use { output ->
++                        input.copyTo(output).also { output.fd.sync() }
+                     }
+                 }
++                if (copied <= 0L) throw IOException("Empty payload")
++                if (expectedSize > 0L && copied != expectedSize) {
++                    throw IOException("Size mismatch: expected $expectedSize, copied $copied")
++                }
+ 
+-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
+-                var success = false
+-
+-                if (uri != null) {
+-                    try {
+-                        inputStream.use { input ->
+-                            resolver.openOutputStream(uri).use { output ->
+-                                if (output != null) {
+-                                    input.copyTo(output)
+-                                    success = true
+-                                }
+-                            }
+-                        }
+-                    } catch (e: Exception) {
+-                        Log.e(TAG, "Stream copy failed", e)
+-                        resolver.delete(uri, null, null)
+-                    }
+-
+-                    if (success) {
+-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+-                            contentValues.clear()
+-                            contentValues.put(MediaStore.MediaColumns.IS_PENDING, 0)
+-                            resolver.update(uri, contentValues, null, null)
+-                        }
+-
+-                        // Send appropriate ACK back to the watch to finalize the transfer on their end.
+-                        if (isLog) {
+-                            sendTelemetryAck(senderNodeId)
+-                        } else {
+-                            sendAck(senderNodeId, rawFileName)
+-                        }
++                Files.move(
++                    temp.toPath(),
++                    target.toPath(),
++                    StandardCopyOption.REPLACE_EXISTING
++                )
+ 
+-                        sendTransferStatus(STATUS_COMPLETED, rawFileName)
+-                        Log.d(TAG, "File saved to $relativePath: $rawFileName")
+-                    } else {
+-                        sendTransferStatus(STATUS_FAILED, rawFileName)
+-                    }
++                // ACK only after the file is durable. The watch deletes its copy on ACK.
++                if (isLog) {
++                    sendTelemetryAck(senderNodeId)
+                 } else {
+-                    sendTransferStatus(STATUS_FAILED, rawFileName)
++                    sendAck(senderNodeId, fileName)
+                 }
+-                channelClient.close(channel)
++                sendTransferStatus(STATUS_COMPLETED, fileName)
++                Log.d(TAG, "Saved ${target.absolutePath} ($copied bytes)")
+             } catch (e: Exception) {
+-                Log.e(TAG, "Error processing channel data", e)
++                Log.e(TAG, "Transfer failed for $rawFileName; watch must retry", e)
++                temp.delete()
+                 sendTransferStatus(STATUS_FAILED, rawFileName)
++            } finally {
++                try {
++                    channelClient.close(channel)
++                } catch (e: Exception) {
++                    Log.w(TAG, "Channel close failed", e)
++                }
+             }
+         }
+     }
+ 
++    /** Watch sends "/<type>/<expected bytes>/<name>"; older paths have no size. */
++    private fun parseExpectedSize(path: String, isLog: Boolean): Long {
++        val parts = path.trim('/').split('/')
++        val sizeIndex = if (isLog) 2 else 1
++        if (parts.size <= sizeIndex + 1) return -1L
++        return parts[sizeIndex].toLongOrNull()?.takeIf { it > 0L } ?: -1L
++    }
++
+     override fun onDestroy() {
+         executor.shutdown()
+         try {
+@@ -172,69 +169,23 @@ class VoiceRecordingListenerService : WearableListenerService() {
+         }
+         super.onDestroy()
+     }
+-    
++
+     private fun saveLogToFile(message: String) {
+         val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+-        val logFilename = "WearLog_$dateStamp.txt"
+-        val logLine = "$message\n\n"
+-
+-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+-            saveLogToMediaStore(logFilename, logLine)
+-        } else {
+-            saveLogToLegacyStorage(logFilename, logLine)
+-        }
+-    }
+-
+-    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+-    private fun saveLogToMediaStore(filename: String, logLine: String) {
+-        val resolver = contentResolver
+-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/TalkToTheHand/Logs/"
+-        val queryUri = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+-        val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?"
+-        val selectionArgs = arrayOf(filename, relativePath)
+-        
+-        var existingUri: Uri? = null
++        val logDir = File(filesDir, LOGS_DIR)
++        val logFile = File(logDir, "WearLog_$dateStamp.txt")
+         try {
+-            resolver.query(queryUri, arrayOf(MediaStore.Downloads._ID), selection, selectionArgs, null)?.use { cursor ->
+-                if (cursor.moveToFirst()) {
+-                    val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID))
+-                    existingUri = ContentUris.withAppendedId(queryUri, id)
+-                }
+-            }
+-
+-            val uri = existingUri ?: run {
+-                val contentValues = ContentValues().apply {
+-                    put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+-                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+-                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+-                }
+-                resolver.insert(queryUri, contentValues)
++            if (!logDir.isDirectory && !logDir.mkdirs()) {
++                throw IOException("Cannot create directory $logDir")
+             }
+-
+-            if (uri != null) {
+-                resolver.openOutputStream(uri, "wa")?.use { 
+-                    it.write(logLine.toByteArray(StandardCharsets.UTF_8)) 
+-                }
++            FileOutputStream(logFile, true).use {
++                it.write("$message\n\n".toByteArray(StandardCharsets.UTF_8))
+             }
+         } catch (e: Exception) {
+-            Log.e(TAG, "Failed to save telemetry to MediaStore", e)
++            Log.e(TAG, "Failed to save telemetry log", e)
+         }
+     }
+ 
+-    private fun saveLogToLegacyStorage(filename: String, logLine: String) {
+-        try {
+-            @Suppress("DEPRECATION")
+-            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+-            val logDir = File(downloadsDir, "TalkToTheHand/Logs")
+-            if (!logDir.exists()) logDir.mkdirs()
+-            FileOutputStream(File(logDir, filename), true).use { 
+-                it.write(logLine.toByteArray(StandardCharsets.UTF_8)) 
+-            }
+-        } catch (e: Exception) {
+-            Log.e(TAG, "Failed to save telemetry to legacy storage", e)
+-        }
+-    }
+-    
+     private fun sendAck(nodeId: String, fileName: String) {
+         Wearable.getMessageClient(this)
+             .sendMessage(nodeId, PATH_VOICE_ACK, fileName.toByteArray())
+@@ -244,7 +195,7 @@ class VoiceRecordingListenerService : WearableListenerService() {
+         Wearable.getMessageClient(this)
+             .sendMessage(nodeId, PATH_TELEMETRY_ACK, ByteArray(0))
+     }
+-    
++
+     private fun sendTransferStatus(status: String, fileName: String) {
+         val intent = Intent(ACTION_TRANSFER_STATUS).apply {
+             putExtra(EXTRA_STATUS, status)
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt
+index 4c626da..14d5e65 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt
+@@ -6,14 +6,17 @@ import androidx.work.*
+ import com.google.android.gms.tasks.Tasks
+ import com.google.android.gms.wearable.Wearable
+ import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+-import kotlinx.coroutines.withTimeout
+ import java.io.File
++import java.io.OutputStream
+ import java.util.concurrent.TimeUnit
+ import java.util.concurrent.TimeoutException
+ 
+ private const val TRANSFER_TIMEOUT_SEC = 30L
+ private const val COPY_TIMEOUT_MS = 120_000L
++private const val WORKER_TAG = "FileTransferWorker"
+ 
+ /**
+  * Manages reliable file transfers from Watch to Mobile.
+@@ -31,7 +34,10 @@ class FileTransferManager(private val context: Context) {
+      * Enqueues a voice recording file for transfer.
+      */
+     fun transferFile(file: File) {
+-        if (!file.exists() || file.length() == 0L) return
++        if (!file.exists() || file.length() == 0L) {
++            Log.w(TAG, "Skip missing or empty file: ${file.name}")
++            return
++        }
+ 
+         val workData = Data.Builder()
+             .putString(FileTransferWorker.KEY_FILE_PATH, file.absolutePath)
+@@ -82,7 +88,9 @@ class FileTransferManager(private val context: Context) {
+         // 1. Recover Audio Files
+         filesDir?.listFiles { _, name -> name.endsWith(".aac") }?.forEach { file ->
+             if (file.length() == 0L) {
+-                file.delete()
++                // Cannot prove an empty file is abandoned; deleting it could destroy
++                // an active recording before its first frame is written.
++                Log.w(TAG, "Skipping empty file: ${file.name}")
+                 return@forEach
+             }
+             if (file.name.contains("_temp")) {
+@@ -132,10 +140,11 @@ class FileTransferWorker(context: Context, workerParams: WorkerParameters) : Cor
+         val file = File(filePath)
+         if (!file.exists() || file.length() == 0L) return Result.failure()
+ 
++        val expectedSize = file.length()
+         return try {
+             val phoneNode = getPhoneNode(applicationContext) ?: return Result.retry()
+             val channelClient = Wearable.getChannelClient(applicationContext)
+-            val channelPath = "/voice_recording/${file.name}"
++            val channelPath = "/voice_recording/$expectedSize/${file.name}"
+ 
+             val channel = withContext(Dispatchers.IO) {
+                 Tasks.await(channelClient.openChannel(phoneNode.id, channelPath), TRANSFER_TIMEOUT_SEC, TimeUnit.SECONDS)
+@@ -144,13 +153,14 @@ class FileTransferWorker(context: Context, workerParams: WorkerParameters) : Cor
+                 Tasks.await(channelClient.getOutputStream(channel), TRANSFER_TIMEOUT_SEC, TimeUnit.SECONDS)
+             }
+ 
+-            withContext(Dispatchers.IO) {
+-                withTimeout(COPY_TIMEOUT_MS) {
+-                    outputStream.use { out -> file.inputStream().use { input -> input.copyTo(out) } }
+-                }
++            val copied = copyFileToChannel(channelClient, channel, outputStream, file)
++            if (copied != expectedSize) {
++                Log.w(WORKER_TAG, "Short copy for ${file.name}: $copied/$expectedSize")
++                return Result.retry()
+             }
+             Result.success()
+         } catch (e: Exception) {
++            Log.w(WORKER_TAG, "Transfer failed for ${file.name}: ${e.message}")
+             Result.retry()
+         }
+     }
+@@ -172,10 +182,11 @@ class TelemetryTransferWorker(context: Context, workerParams: WorkerParameters)
+         val file = File(filePath)
+         if (!file.exists() || file.length() == 0L) return Result.success()
+ 
++        val expectedSize = file.length()
+         return try {
+             val phoneNode = getPhoneNode(applicationContext) ?: return Result.retry()
+             val channelClient = Wearable.getChannelClient(applicationContext)
+-            val channelPath = "/telemetry/log/${file.name}"
++            val channelPath = "/telemetry/log/$expectedSize/${file.name}"
+ 
+             val channel = withContext(Dispatchers.IO) {
+                 Tasks.await(channelClient.openChannel(phoneNode.id, channelPath), TRANSFER_TIMEOUT_SEC, TimeUnit.SECONDS)
+@@ -184,13 +195,14 @@ class TelemetryTransferWorker(context: Context, workerParams: WorkerParameters)
+                 Tasks.await(channelClient.getOutputStream(channel), TRANSFER_TIMEOUT_SEC, TimeUnit.SECONDS)
+             }
+ 
+-            withContext(Dispatchers.IO) {
+-                withTimeout(COPY_TIMEOUT_MS) {
+-                    outputStream.use { out -> file.inputStream().use { input -> input.copyTo(out) } }
+-                }
++            val copied = copyFileToChannel(channelClient, channel, outputStream, file)
++            if (copied != expectedSize) {
++                Log.w(WORKER_TAG, "Short copy for ${file.name}: $copied/$expectedSize")
++                return Result.retry()
+             }
+             Result.success()
+         } catch (e: Exception) {
++            Log.w(WORKER_TAG, "Telemetry transfer failed for ${file.name}: ${e.message}")
+             Result.retry()
+         }
+     }
+@@ -201,6 +213,26 @@ class TelemetryTransferWorker(context: Context, workerParams: WorkerParameters)
+     }
+ }
+ 
++private suspend fun copyFileToChannel(
++    channelClient: com.google.android.gms.wearable.ChannelClient,
++    channel: com.google.android.gms.wearable.ChannelClient.Channel,
++    outputStream: OutputStream,
++    file: File
++): Long = withContext(Dispatchers.IO) {
++    // copyTo blocks, so a coroutine timeout alone cannot interrupt it; the watchdog
++    // closes the channel to make the blocked write fail so the worker can retry.
++    val watchdog = launch {
++        delay(COPY_TIMEOUT_MS)
++        Log.w(WORKER_TAG, "Copy timeout, closing channel for ${file.name}")
++        try { channelClient.close(channel) } catch (_: Exception) {}
++    }
++    try {
++        outputStream.use { out -> file.inputStream().use { input -> input.copyTo(out) } }
++    } finally {
++        watchdog.cancel()
++    }
++}
++
+ suspend fun getPhoneNode(context: Context): com.google.android.gms.wearable.Node? {
+     val nodeClient = Wearable.getNodeClient(context)
+     return withContext(Dispatchers.IO) {
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
+index 708812a..d7673bd 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
+@@ -167,17 +167,21 @@ class RecordingGuardian(private val context: Context) {
+     private fun recoverAbandonedFile() {
+         val lastPath = sessionLock.getLastFilePath() ?: return
+         val file = File(lastPath)
+-        if (file.exists()) {
+-            if (file.length() == 0L) {
+-                file.delete()
+-            } else {
+-                val recoveredFile = File(file.parent, file.name.replace("_temp", "_recovered"))
+-                if (file.renameTo(recoveredFile)) {
+-                    val transferManager = FileTransferManager(context)
+-                    transferManager.transferFile(recoveredFile)
+-                    transferManager.transferTelemetryLog()
+-                }
+-            }
++        if (!file.exists()) {
++            sessionLock.unlock()
++            return
++        }
++        if (file.length() == 0L) {
++            // Cannot prove an empty file is abandoned; keep it and skip the transfer.
++            Log.w(TAG, "Skipping empty abandoned file: ${file.name}")
++        }
++        val recoveredFile = File(file.parent, file.name.replace("_temp", "_recovered"))
++        if (file.renameTo(recoveredFile)) {
++            val transferManager = FileTransferManager(context)
++            transferManager.transferFile(recoveredFile)
++            transferManager.transferTelemetryLog()
++        } else {
++            Log.w(TAG, "Failed to rename abandoned file: ${file.name}")
+         }
+         sessionLock.unlock()
+     }
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorder.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorder.kt
+index f2db5e1..191f768 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorder.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorder.kt
+@@ -82,6 +82,7 @@ class VoiceRecorder(private val context: Context) {
+     private val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKELOCK_TAG)
+     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+     private var audioFocusRequest: AudioFocusRequest? = null
++    private var focusRetryJob: Job? = null
+ 
+     @Volatile
+     private var _bytesWrittenToFile = 0L
+@@ -127,6 +128,7 @@ class VoiceRecorder(private val context: Context) {
+ 
+         if (!requestAudioFocus()) {
+             remoteLogger.error(TAG, "Failed to gain audio focus")
++            releaseAudioFocus()
+             safeReleaseWakeLock()
+             return false
+         }
+@@ -431,40 +433,86 @@ class VoiceRecorder(private val context: Context) {
+     }
+ 
+     private fun requestAudioFocus(): Boolean {
+-        val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
++        val focusRequest = audioFocusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+             .setAudioAttributes(AudioAttributes.Builder()
+                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                 .build())
+             .setAcceptsDelayedFocusGain(true)
+-            .setOnAudioFocusChangeListener { focusChange ->
+-                when (focusChange) {
+-                    AudioManager.AUDIOFOCUS_LOSS,
+-                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+-                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+-                        synchronized(this) {
+-                            if (isRecording && !isPaused) {
+-                                isPausedByFocus = true
+-                                pause()
+-                                stateListener?.onRecordingStateChanged(true)
+-                            }
+-                        }
++            .setOnAudioFocusChangeListener { focusChange -> handleFocusChange(focusChange) }
++            .build()
++            .also { audioFocusRequest = it }
++
++        return when (audioManager?.requestAudioFocus(focusRequest) ?: AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
++            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> true
++            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
++                Log.i(TAG, "Audio focus delayed; waiting for gain")
++                false
++            }
++            else -> false
++        }
++    }
++
++    private fun handleFocusChange(focusChange: Int) {
++        when (focusChange) {
++            AudioManager.AUDIOFOCUS_LOSS -> {
++                pauseForFocus()
++                // A permanent loss never delivers AUDIOFOCUS_GAIN by itself, e.g. a
++                // stale HFP call after boot; retry until focus is granted again.
++                scheduleFocusRetry()
++            }
++            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
++            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> pauseForFocus()
++            AudioManager.AUDIOFOCUS_GAIN -> {
++                focusRetryJob?.cancel()
++                focusRetryJob = null
++                synchronized(this) {
++                    if (isRecording && isPausedByFocus) {
++                        resume()
++                        isPausedByFocus = false
++                        stateListener?.onRecordingStateChanged(false)
++                        Log.i(TAG, "Audio focus regained; recording resumed")
+                     }
+-                    AudioManager.AUDIOFOCUS_GAIN -> {
+-                        synchronized(this) {
+-                            if (isRecording && isPausedByFocus) {
+-                                resume()
+-                                isPausedByFocus = false
+-                                stateListener?.onRecordingStateChanged(false)
+-                            }
++                }
++            }
++        }
++    }
++
++    private fun pauseForFocus() {
++        synchronized(this) {
++            if (isRecording && !isPaused) {
++                isPausedByFocus = true
++                pause()
++                stateListener?.onRecordingStateChanged(true)
++                Log.i(TAG, "Paused by audio focus loss")
++            }
++        }
++    }
++
++    private fun scheduleFocusRetry() {
++        if (focusRetryJob?.isActive == true) return
++        Log.i(TAG, "Scheduling audio focus retry")
++        focusRetryJob = recorderScope.launch {
++            while (isActive && isRecording && isPausedByFocus) {
++                delay(FOCUS_RETRY_INTERVAL_MS)
++                val granted = try {
++                    requestAudioFocus()
++                } catch (e: Exception) {
++                    Log.w(TAG, "Focus retry failed: ${e.message}")
++                    false
++                }
++                if (granted) {
++                    synchronized(this@VoiceRecorder) {
++                        if (isRecording && isPausedByFocus) {
++                            resume()
++                            isPausedByFocus = false
++                            stateListener?.onRecordingStateChanged(false)
++                            Log.i(TAG, "Audio focus regained by retry; recording resumed")
+                         }
+                     }
+                 }
+-            }.build()
+-            
+-        audioFocusRequest = focusRequest
+-        val result = audioManager?.requestAudioFocus(focusRequest) ?: AudioManager.AUDIOFOCUS_REQUEST_FAILED
+-        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
++            }
++        }
+     }
+ 
+     fun pause() {
+@@ -498,15 +546,22 @@ class VoiceRecorder(private val context: Context) {
+     
+     private fun cleanup(reason: String? = null) {
+         _isRecording.set(false)
++        focusRetryJob?.cancel()
++        focusRetryJob = null
+         releaseMediaComponents()
+         flushBuffer(forceSync = true) 
+         try { fileChannel?.close() } catch (_: Exception) {}
+         try { outputStream?.close() } catch (_: Exception) {}
+-        audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
++        releaseAudioFocus()
+         safeReleaseWakeLock()
+         Log.i(TAG, "Cleanup completed ($reason)")
+     }
+ 
++    private fun releaseAudioFocus() {
++        audioFocusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
++        audioFocusRequest = null
++    }
++
+     private fun releaseMediaComponents() {
+         try { 
+             mediaCodec?.let {
+@@ -531,7 +586,8 @@ class VoiceRecorder(private val context: Context) {
+         private const val TAG = "VoiceRecorder"
+         private const val WAKELOCK_TAG = "TalkToTheHand:RecWakeLock"
+         private const val WAKELOCK_TIMEOUT_MS = 10 * 60 * 60 * 1000L
+-        private const val MIC_ACCESS_TIMEOUT_MS = 2000L 
++        private const val MIC_ACCESS_TIMEOUT_MS = 2000L
++        private const val FOCUS_RETRY_INTERVAL_MS = 5000L
+         private const val SAMPLE_RATE_16K = 16000
+         private const val SAMPLE_RATE_44K = 44100
+         private const val SAMPLE_RATE_48K = 48000
+-- 
+2.54.0 (Apple Git-157)
+
