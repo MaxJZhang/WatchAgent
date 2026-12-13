@@ -16,14 +16,16 @@
   4. 丢弃 0 B 分块；Channel 打开、取流和复制增加超时，阻塞写入能否按时中断尚待验证。
   5. 修正会话锁时间格式 `HH:ss`→`HH:mm:ss`。
 - 本地构建（2026-12-05）：`sh ./gradlew :wear:assembleDebug :mobile:assembleDebug`，BUILD SUCCESSFUL；patched Wear APK 61,389,799 B，SHA-256 `a1b3b0c54a6da44f07101f7d19cf91e3a137debbf327056507397052af5a0439`；Mobile 未改动，沿用 1.2.1。构建前需在上游目录写入被忽略的 `local.properties`（`sdk.dir`）。`aapt` 核实包名 `com.jinn.talktothehand`、1.3.0 (v7)、minSdk 30、targetSdk 35；`apksigner` 证书 SHA-256 `3d54cd88…` 与已安装版本一致，可用 `adb install -r` 覆盖。
-- 本地修改（2026-12-13，M1 加固候选）：在 `4eeecc8` 之上 commit `9cb6892`（同一本地分支 `watchagent-m1-patches`）；增量补丁 [patches/m1-capture-hardening.patch](patches/m1-capture-hardening.patch)，SHA-256 `4b422372e435b278b4361d6fe602fab53a1e93e73fa066f75f6011b19aecd0bc`。需先应用 `m1-capture-reliability.patch` 再应用本补丁。
-  1. 手机接收端先写入应用私有目录 `files/recordings`（语音）与 `files/logs`（遥测）的临时文件，`fsync` 后改名；只有两个流都成功关闭、且写入字节数与 channel path 中的期望值一致时才发送 ACK。关闭失败、短读、空载荷或改名失败都不会 ACK，手表保留源文件。
-  2. Watch→phone channel path 增加期望字节数段（`/voice_recording/<bytes>/<name>`，遥测同理）；双端需配对安装，旧手机仍能接收但不会校验长度。
-  3. 手表复制完成后校验实际字节数；阻塞复制超过 120 s 时由看门狗关闭 channel，使写入失败并交给 WorkManager 重试。
+- 本地修改（2026-12-13，M1 加固候选）：在 `4eeecc8` 之上 commits `9cb6892`、`df8a685`、`69b1f0d`、`ee23398`、`c7e9224`、`c20f7cf`（同一本地分支 `watchagent-m1-patches`）；增量补丁 [patches/m1-capture-hardening.patch](patches/m1-capture-hardening.patch)，SHA-256 `dc576568fe3f6415d25b02ca913c87452cd7b7f85660446a658d85b1f17b0995`。需先应用 `m1-capture-reliability.patch` 再应用本补丁。
+  1. 手机接收端先写入应用私有目录 `files/recordings`（语音）与 `files/logs`（遥测）的临时文件，`fsync` 后改名并再 `fsync` 目录项；只有两个流都成功关闭、写入字节数与 channel path 中的期望值一致时才发送 ACK。关闭失败、短读、空载荷、持久化或改名失败都不会 ACK，手表保留源文件。
+  2. Watch→phone channel path 增加期望字节数段（`/voice_recording/<bytes>/<name>`，遥测同理）；不带长度段的旧音频路径被显式拒绝且不回 ACK，双端必须同版本升级。
+  3. 手表复制完成后校验实际字节数；复制阻塞超过 120 s 时由独立于 worker 的看门狗关闭 channel，worker 被取消时也能释放手机端复制线程。
   4. 0 B 文件不再在恢复或周期检查时直接删除，改为保留并跳过传输，记录日志。
   5. 永久音频焦点丢失后每 5 s 重试请求焦点，重新获得后自动 RESUME；覆盖重启恢复会话停在 PAUSED 的路径。
-- 本地构建（2026-12-13）：`sh ./gradlew :wear:assembleDebug :mobile:assembleDebug`，BUILD SUCCESSFUL；Wear APK 61,393,007 B，SHA-256 `b51e1bc9ddd155f8a87f71a36fcc475cad353c91eb16f1db07c27bc4c1a42058`；Mobile APK 13,402,003 B，SHA-256 `674e9f80301b2ff3c3d0603cf3742b2edf1c4ca6972bf660b2d30c1aceef69fd`；包名 `com.jinn.talktothehand`、版本 1.3.0 (v7)/1.2.1 (v6)、minSdk 30/33 与 debug 证书 `3d54cd88…` 不变；未安装真机。
-- 候选复测状态：仅静态审查与双端构建，未做真机故障注入。手机端改为应用私有存储后，卸载应用会删除尚未取走的录音；复测取证需用 `adb exec-out run-as com.jinn.talktothehand` 读取 `files/recordings/` 与 `files/logs/`。旧脚本 `m1-fault-run-20261205.py` 仍读公共 Downloads，复测前必须改路径。
+  6. 活跃会话保护：会话锁每 30 s 心跳并记录 `elapsedRealtime`；超过 120 s 无心跳且 `:recorder` 进程不存在才视为废弃。应用内打开、设置变更或第二次开机广播遇到活跃/冻结会话时等待其结束，不恢复 `_temp`；ACK 删除拒绝仍属活跃会话的文件（含 `_recovered` 归一化比较）。
+  7. 引擎异常结束（麦克风/编码错误）时等待录音任务收尾，封装当前分段、上报停止、解锁会话并在 5 s 后重启，避免 `isRecording` 常真饿死自动恢复。
+- 本地构建（2026-12-13）：`sh ./gradlew :wear:assembleDebug :mobile:assembleDebug`，BUILD SUCCESSFUL；Wear APK 61,399,951 B，SHA-256 `32a30852e9fb905b1cf1cb9eed29b8887fb363be25dc6ff715e3651b3573e42a`；Mobile APK 14,528,430 B，SHA-256 `648d157072f4a5f0e3dc018c90ba6134de6823f8898a7cb26a3b769c16bf2fbc`；包名 `com.jinn.talktothehand`、版本 1.3.0 (v7)/1.2.1 (v6)、minSdk 30/33 与 debug 证书 `3d54cd88…` 不变；未安装真机。APK 体积受 zipalign 对齐填充影响，不以体积变化判断内容。
+- 候选复测状态：独立审查五轮，最终无阻断/重要项；次要项中“异常收尾未 join 录音任务”已修，其余接受并记录（pre-unlock 存储不可用时约 5–6 s 重试直至解锁；复制持续 ≥120 s 会无限重试但保留源文件；旧手表音频无长度段被拒；遥测 ACK 会丢失快照后追加行，遥测默认关闭；ACK 守卫仍基于心跳，但被进程/恢复门屏蔽）。仍仅静态审查与双端构建，未做真机故障注入；ChannelClient close/EOF、掉电目录持久化、两个开机广播时序均待真机。手机端改为应用私有存储后，卸载应用会删除尚未取走的录音；复测取证需用 `adb exec-out run-as com.jinn.talktothehand` 读取 `files/recordings/` 与 `files/logs/`。旧脚本 `m1-fault-run-20261205.py` 仍读公共 Downloads，复测前必须改路径。
 - 补丁复测状态：`4eeecc8` 已完成 A3P-20261205-01 主要取证，未通过门槛 A；`9cb6892` 尚未装机。实测与静态审查风险见[进展页](../docs/06-progress.md#4-当前待办m1)。
 
 核验命令：

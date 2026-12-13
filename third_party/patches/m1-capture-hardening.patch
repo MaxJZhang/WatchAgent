@@ -1,8 +1,8 @@
 From 9cb689202f853d1fa707894fb025294eba249e43 Mon Sep 17 00:00:00 2001
 From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 16:14:17 +0800
-Subject: [PATCH] M1: keep watch source until transfer verified, private phone
- storage
+Subject: [PATCH 1/6] M1: keep watch source until transfer verified, private
+ phone storage
 
 - Phone: copy to app-private files/recordings (audio) and files/logs
   (telemetry), fsync and rename before sending the ACK; verify the byte
@@ -668,6 +668,740 @@ index f2db5e1..191f768 100644
          private const val SAMPLE_RATE_16K = 16000
          private const val SAMPLE_RATE_44K = 44100
          private const val SAMPLE_RATE_48K = 48000
+-- 
+2.54.0 (Apple Git-157)
+
+
+From df8a68507f24916bb50db8af83896faaabe2df1e Mon Sep 17 00:00:00 2001
+From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 16:32:55 +0800
+Subject: [PATCH 2/6] M1: never treat a live session's file as abandoned
+
+Review of 9cb6892 found that opening the app or applying settings while
+recording could rename the active _temp chunk, transfer it, and let the
+phone ACK it, deleting the source while the recorder still held its fd.
+Gate recovery on the session lock heartbeat (stale after 120 s), wait
+for a live session to end, refuse ACK deletion for live-session files,
+and fsync the target directory before ACKing. Run the copy watchdog
+outside the worker job so cancellation still closes the channel, reject
+legacy audio paths that carry no size, close rejected channels, and
+update the storage hint.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../VoiceRecordingListenerService.kt          | 40 ++++++++++---
+ mobile/src/main/res/values/strings.xml        |  2 +-
+ .../presentation/FileTransferManager.kt       | 16 +++++-
+ .../presentation/RecordingGuardian.kt         | 57 +++++++++++++------
+ .../talktothehand/presentation/SessionLock.kt | 26 +++++++++
+ .../TransferAckListenerService.kt             |  9 +++
+ .../presentation/VoiceRecorder.kt             |  7 ++-
+ 7 files changed, 128 insertions(+), 29 deletions(-)
+
+diff --git a/mobile/src/main/java/com/jinn/talktothehand/VoiceRecordingListenerService.kt b/mobile/src/main/java/com/jinn/talktothehand/VoiceRecordingListenerService.kt
+index fb5e69c..a1e5c53 100644
+--- a/mobile/src/main/java/com/jinn/talktothehand/VoiceRecordingListenerService.kt
++++ b/mobile/src/main/java/com/jinn/talktothehand/VoiceRecordingListenerService.kt
+@@ -1,6 +1,8 @@
+ package com.jinn.talktothehand
+ 
+ import android.content.Intent
++import android.system.Os
++import android.system.OsConstants
+ import android.util.Log
+ import com.google.android.gms.tasks.Tasks
+ import com.google.android.gms.wearable.ChannelClient
+@@ -74,17 +76,22 @@ class VoiceRecordingListenerService : WearableListenerService() {
+     override fun onChannelOpened(channel: ChannelClient.Channel) {
+         super.onChannelOpened(channel)
+ 
++        val channelClient = Wearable.getChannelClient(this)
+         val isAudio = channel.path.startsWith(PATH_VOICE_RECORDING)
+         val isLog = channel.path.startsWith(PATH_TELEMETRY_LOG)
+ 
+         // Only handle registered paths
+-        if (!isAudio && !isLog) return
++        if (!isAudio && !isLog) {
++            closeChannel(channelClient, channel)
++            return
++        }
+ 
+         val rawFileName = channel.path.substringAfterLast("/", "Unknown")
+         val fileName = File(rawFileName).name
+         if (fileName != rawFileName || fileName.isBlank() || fileName == "." || fileName == "..") {
+             Log.e(TAG, "Rejecting unsafe file name: $rawFileName")
+             sendTransferStatus(STATUS_FAILED, rawFileName)
++            closeChannel(channelClient, channel)
+             return
+         }
+         val expectedSize = parseExpectedSize(channel.path, isLog)
+@@ -92,7 +99,6 @@ class VoiceRecordingListenerService : WearableListenerService() {
+         Log.d(TAG, "Channel opened: ${channel.path} (expected size: $expectedSize)")
+         sendTransferStatus(STATUS_STARTED, rawFileName)
+ 
+-        val channelClient = Wearable.getChannelClient(this)
+         val senderNodeId = channel.nodeId
+ 
+         executor.execute {
+@@ -103,6 +109,11 @@ class VoiceRecordingListenerService : WearableListenerService() {
+                 if (!targetDir.isDirectory && !targetDir.mkdirs()) {
+                     throw IOException("Cannot create directory $targetDir")
+                 }
++                // Without a size segment an older watch never tells us whether the
++                // stream was complete; refuse to ACK rather than delete its only copy.
++                if (isAudio && expectedSize <= 0L) {
++                    throw IOException("Legacy audio path without expected size")
++                }
+ 
+                 val inputStream = Tasks.await(
+                     channelClient.getInputStream(channel),
+@@ -127,6 +138,8 @@ class VoiceRecordingListenerService : WearableListenerService() {
+                     target.toPath(),
+                     StandardCopyOption.REPLACE_EXISTING
+                 )
++                // Persist the rename in the directory entry before ACKing.
++                syncDirectory(targetDir)
+ 
+                 // ACK only after the file is durable. The watch deletes its copy on ACK.
+                 if (isLog) {
+@@ -141,11 +154,7 @@ class VoiceRecordingListenerService : WearableListenerService() {
+                 temp.delete()
+                 sendTransferStatus(STATUS_FAILED, rawFileName)
+             } finally {
+-                try {
+-                    channelClient.close(channel)
+-                } catch (e: Exception) {
+-                    Log.w(TAG, "Channel close failed", e)
+-                }
++                closeChannel(channelClient, channel)
+             }
+         }
+     }
+@@ -158,6 +167,23 @@ class VoiceRecordingListenerService : WearableListenerService() {
+         return parts[sizeIndex].toLongOrNull()?.takeIf { it > 0L } ?: -1L
+     }
+ 
++    private fun closeChannel(channelClient: ChannelClient, channel: ChannelClient.Channel) {
++        try {
++            channelClient.close(channel)
++        } catch (e: Exception) {
++            Log.w(TAG, "Channel close failed", e)
++        }
++    }
++
++    private fun syncDirectory(dir: File) {
++        val fd = Os.open(dir.absolutePath, OsConstants.O_RDONLY, 0)
++        try {
++            Os.fsync(fd)
++        } finally {
++            Os.close(fd)
++        }
++    }
++
+     override fun onDestroy() {
+         executor.shutdown()
+         try {
+diff --git a/mobile/src/main/res/values/strings.xml b/mobile/src/main/res/values/strings.xml
+index be0467e..6413d8a 100644
+--- a/mobile/src/main/res/values/strings.xml
++++ b/mobile/src/main/res/values/strings.xml
+@@ -2,7 +2,7 @@
+     <string name="app_name">TalkToTheHand</string>
+     <string name="status_initializing">Initializing...</string>
+     <string name="status_ready">Ready to receive recordings</string>
+-    <string name="instruction_text">Recordings from your watch will be saved to your Downloads folder.</string>
++    <string name="instruction_text">Recordings from your watch are saved to this app\'s private storage.</string>
+ 
+     <!-- Added for build error resolution and warnings -->
+     <string name="receiving_format">Receiving: %1$s...</string>
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt
+index 14d5e65..6481747 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt
+@@ -5,6 +5,7 @@ import android.util.Log
+ import androidx.work.*
+ import com.google.android.gms.tasks.Tasks
+ import com.google.android.gms.wearable.Wearable
++import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
+@@ -84,6 +85,7 @@ class FileTransferManager(private val context: Context) {
+ 
+     fun checkAndRetryPendingTransfers() {
+         val filesDir = context.filesDir
++        val sessionLock = SessionLock(context)
+ 
+         // 1. Recover Audio Files
+         filesDir?.listFiles { _, name -> name.endsWith(".aac") }?.forEach { file ->
+@@ -94,6 +96,13 @@ class FileTransferManager(private val context: Context) {
+                 return@forEach
+             }
+             if (file.name.contains("_temp")) {
++                val ownedByLiveSession = config.isRecording ||
++                    (sessionLock.isLocked && !sessionLock.isStale() &&
++                        sessionLock.getLastFilePath() == file.absolutePath)
++                if (ownedByLiveSession) {
++                    Log.w(TAG, "Skipping file owned by a live session: ${file.name}")
++                    return@forEach
++                }
+                 if (System.currentTimeMillis() - file.lastModified() > ABANDONED_FILE_THRESHOLD_MS) {
+                      val recoveredFile = File(file.parent, file.name.replace("_temp", "_recovered"))
+                      if (file.renameTo(recoveredFile)) transferFile(recoveredFile) else transferFile(file)
+@@ -219,9 +228,10 @@ private suspend fun copyFileToChannel(
+     outputStream: OutputStream,
+     file: File
+ ): Long = withContext(Dispatchers.IO) {
+-    // copyTo blocks, so a coroutine timeout alone cannot interrupt it; the watchdog
+-    // closes the channel to make the blocked write fail so the worker can retry.
+-    val watchdog = launch {
++    // copyTo blocks, so a coroutine timeout alone cannot interrupt it. The
++    // watchdog runs outside the worker job so a cancelled worker still closes
++    // the channel and releases the phone's copy thread.
++    val watchdog = CoroutineScope(Dispatchers.IO).launch {
+         delay(COPY_TIMEOUT_MS)
+         Log.w(WORKER_TAG, "Copy timeout, closing channel for ${file.name}")
+         try { channelClient.close(channel) } catch (_: Exception) {}
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
+index d7673bd..8e2144e 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
+@@ -41,8 +41,9 @@ class RecordingGuardian(private val context: Context) {
+         const val EXTRA_IS_HEARTBEAT = "is_heartbeat"
+         const val EXTRA_HEARTBEAT_COUNT = "heartbeat_count"
+ 
+-        private const val BOOT_RECOVERY_DELAY_MS = 3000L  
+-        private const val BOOT_AUTOSTART_DELAY_MS = 7000L 
++        private const val BOOT_RECOVERY_DELAY_MS = 3000L
++        private const val BOOT_AUTOSTART_DELAY_MS = 7000L
++        private const val LOCK_RECHECK_MS = 30000L
+ 
+         private val isHandlingStartup = AtomicBoolean(false)
+         
+@@ -117,16 +118,13 @@ class RecordingGuardian(private val context: Context) {
+ 
+         activeStartupJob = scope.launch {
+             try {
+-                val isEngineActuallyLocked = sessionLock.isLocked
+-
+-                // Reset UI to idle before assessing state
+-                forceResetUIState()
+-
+                 if (isBoot) {
+                     try {
+                         Log.i(TAG, "Boot startup sequence initiated.")
+-                        if (isEngineActuallyLocked) {
+-                            recoverAbandonedFile()
++                        // No recorder process survives a reboot, so recovery is safe.
++                        forceResetUIState()
++                        if (sessionLock.isLocked) {
++                            recoverAbandonedFile(force = true)
+                             delay(BOOT_RECOVERY_DELAY_MS)
+                             ensureActive { return@launch }
+                             // Try the service directly; it falls back to the activity bridge.
+@@ -144,12 +142,33 @@ class RecordingGuardian(private val context: Context) {
+                     } finally {
+                         isHandlingStartup.set(false)
+                     }
++                } else if (sessionLock.isLocked && !sessionLock.isStale()) {
++                    // On app open or settings change the recorder may still be
++                    // recording; its heartbeat keeps the lock fresh. Wait for the
++                    // heartbeat to stop before recovering, otherwise an ACK could
++                    // delete a file that is still being written.
++                    Log.i(TAG, "Live recording session detected; waiting for it to end.")
++                    while (sessionLock.isLocked && !sessionLock.isStale() && isActive) {
++                        delay(LOCK_RECHECK_MS)
++                    }
++                    ensureActive { return@launch }
++                    if (!sessionLock.isLocked) {
++                        refreshComplications(force = true)
++                        return@launch
++                    }
++                    forceResetUIState()
++                    recoverAbandonedFile()
++                    startEngine("CrashRecovery")
++                    refreshComplications(force = true)
++                } else if (sessionLock.isLocked) {
++                    // Regular App Open with a stale lock: the recorder died.
++                    forceResetUIState()
++                    recoverAbandonedFile()
++                    startEngine("CrashRecovery")
++                    refreshComplications(force = true)
+                 } else {
+-                    // Regular App Open or Crash Recovery
+-                    if (isEngineActuallyLocked) {
+-                        recoverAbandonedFile()
+-                        startEngine("CrashRecovery")
+-                    } else if (config.isAutoStartEnabled) {
++                    forceResetUIState()
++                    if (config.isAutoStartEnabled) {
+                         startEngine("AppOpenAutoStart")
+                     }
+                     refreshComplications(force = true)
+@@ -164,7 +183,11 @@ class RecordingGuardian(private val context: Context) {
+         }
+     }
+ 
+-    private fun recoverAbandonedFile() {
++    private fun recoverAbandonedFile(force: Boolean = false) {
++        if (!force && !sessionLock.isStale()) {
++            Log.w(TAG, "Session heartbeat is still fresh; not recovering")
++            return
++        }
+         val lastPath = sessionLock.getLastFilePath() ?: return
+         val file = File(lastPath)
+         if (!file.exists()) {
+@@ -172,8 +195,8 @@ class RecordingGuardian(private val context: Context) {
+             return
+         }
+         if (file.length() == 0L) {
+-            // Cannot prove an empty file is abandoned; keep it and skip the transfer.
+-            Log.w(TAG, "Skipping empty abandoned file: ${file.name}")
++            // Cannot prove an empty file is abandoned; keep it. transferFile skips it.
++            Log.w(TAG, "Empty abandoned file kept; transfer will skip it: ${file.name}")
+         }
+         val recoveredFile = File(file.parent, file.name.replace("_temp", "_recovered"))
+         if (file.renameTo(recoveredFile)) {
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/SessionLock.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/SessionLock.kt
+index ba52c77..6503536 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/SessionLock.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/SessionLock.kt
+@@ -1,6 +1,7 @@
+ package com.jinn.talktothehand.presentation
+ 
+ import android.content.Context
++import android.util.Log
+ import androidx.core.content.ContextCompat
+ import java.io.File
+ import java.io.IOException
+@@ -62,4 +63,29 @@ class SessionLock(context: Context) {
+     fun unlock() {
+         if (isLocked) lockFile.delete()
+     }
++
++    /**
++     * A live recorder refreshes LastTick every heartbeat. Only a lock whose
++     * heartbeat stopped can be treated as an abandoned session; when the lock
++     * cannot be read, keep the session and its files rather than guess.
++     */
++    fun isStale(): Boolean {
++        if (!isLocked) return false
++        return try {
++            val tick = lockFile.readLines()
++                .find { it.startsWith("LastTick:") }
++                ?.substringAfter("LastTick: ")
++                ?: return false
++            val last = dateFormat.parse(tick)?.time ?: return false
++            System.currentTimeMillis() - last > STALE_AFTER_MS
++        } catch (e: Exception) {
++            Log.w(TAG, "Cannot read session lock; treating it as active", e)
++            false
++        }
++    }
++
++    companion object {
++        private const val TAG = "SessionLock"
++        private const val STALE_AFTER_MS = 120_000L
++    }
+ }
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/TransferAckListenerService.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/TransferAckListenerService.kt
+index c81a691..64d3ddb 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/TransferAckListenerService.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/TransferAckListenerService.kt
+@@ -38,6 +38,15 @@ class TransferAckListenerService : WearableListenerService() {
+         Log.d(TAG, "Received ACK for file: $sanitizedFileName")
+ 
+         val file = File(filesDir, sanitizedFileName)
++        val sessionLock = SessionLock(this)
++        val lockedPath = sessionLock.getLastFilePath()
++        val ownedByLiveSession = sessionLock.isLocked && !sessionLock.isStale() &&
++            lockedPath != null &&
++            lockedPath.replace("_temp", "") == file.absolutePath.replace("_recovered", "")
++        if (ownedByLiveSession) {
++            Log.w(TAG, "Refusing to delete a file owned by the live session: $sanitizedFileName")
++            return
++        }
+         if (file.exists()) {
+             if (file.delete()) {
+                 Log.d(TAG, "File deleted successfully: $sanitizedFileName")
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorder.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorder.kt
+index 191f768..01167f8 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorder.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorder.kt
+@@ -446,7 +446,7 @@ class VoiceRecorder(private val context: Context) {
+         return when (audioManager?.requestAudioFocus(focusRequest) ?: AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
+             AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> true
+             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
+-                Log.i(TAG, "Audio focus delayed; waiting for gain")
++                Log.i(TAG, "Audio focus delayed; start aborted")
+                 false
+             }
+             else -> false
+@@ -502,6 +502,11 @@ class VoiceRecorder(private val context: Context) {
+                     false
+                 }
+                 if (granted) {
++                    if (!isRecording) {
++                        // Cleanup won the race after we requested focus again.
++                        releaseAudioFocus()
++                        return@launch
++                    }
+                     synchronized(this@VoiceRecorder) {
+                         if (isRecording && isPausedByFocus) {
+                             resume()
+-- 
+2.54.0 (Apple Git-157)
+
+
+From 69b1f0dea289bad91a6911490b47b4e63f69b67a Mon Sep 17 00:00:00 2001
+From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 16:39:52 +0800
+Subject: [PATCH 3/6] M1: detect reboot instead of forcing recovery on every
+ boot broadcast
+
+BOOT_COMPLETED can arrive after LOCKED_BOOT_COMPLETED already recovered
+and auto-started a recording; forcing recovery then renamed the live
+_temp and let an ACK delete it. Store elapsedRealtime in the session
+lock and only treat a lock as recoverable at boot when it predates this
+boot or its heartbeat stopped.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../presentation/RecordingGuardian.kt         | 12 ++++++--
+ .../talktothehand/presentation/SessionLock.kt | 30 ++++++++++++++++---
+ 2 files changed, 36 insertions(+), 6 deletions(-)
+
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
+index 8e2144e..ab3e226 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
+@@ -121,10 +121,18 @@ class RecordingGuardian(private val context: Context) {
+                 if (isBoot) {
+                     try {
+                         Log.i(TAG, "Boot startup sequence initiated.")
+-                        // No recorder process survives a reboot, so recovery is safe.
++                        val fromPreviousBoot = sessionLock.isFromPreviousBoot()
++                        if (sessionLock.isLocked && !fromPreviousBoot && !sessionLock.isStale()) {
++                            // LOCKED_BOOT_COMPLETED may already have recovered and
++                            // started recording; BOOT_COMPLETED must not recover it.
++                            Log.i(TAG, "Boot broadcast with a live session; leaving it running.")
++                            refreshComplications(force = true)
++                            return@launch
++                        }
+                         forceResetUIState()
+                         if (sessionLock.isLocked) {
+-                            recoverAbandonedFile(force = true)
++                            // Only a reboot or a stopped heartbeat proves the writer died.
++                            recoverAbandonedFile(force = fromPreviousBoot)
+                             delay(BOOT_RECOVERY_DELAY_MS)
+                             ensureActive { return@launch }
+                             // Try the service directly; it falls back to the activity bridge.
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/SessionLock.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/SessionLock.kt
+index 6503536..3388c4f 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/SessionLock.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/SessionLock.kt
+@@ -1,6 +1,7 @@
+ package com.jinn.talktothehand.presentation
+ 
+ import android.content.Context
++import android.os.SystemClock
+ import android.util.Log
+ import androidx.core.content.ContextCompat
+ import java.io.File
+@@ -31,6 +32,7 @@ class SessionLock(context: Context) {
+                 append("Started: $startTime\n")
+                 append("Reason: $reason\n")
+                 append("LastTick: $startTime\n")
++                append("LastElapsed: ${SystemClock.elapsedRealtime()}\n")
+                 lastFilePath?.let { append("LastFile: $it\n") }
+             }
+             lockFile.writeText(lockContent)
+@@ -45,11 +47,12 @@ class SessionLock(context: Context) {
+         try {
+             val lines = lockFile.readLines().toMutableList()
+             val now = dateFormat.format(Date())
++            val elapsedLine = "LastElapsed: ${SystemClock.elapsedRealtime()}"
+             val idx = lines.indexOfFirst { it.startsWith("LastTick:") }
+-            if (idx != -1) {
+-                lines[idx] = "LastTick: $now"
+-                lockFile.writeText(lines.joinToString("\n"))
+-            }
++            if (idx != -1) lines[idx] = "LastTick: $now"
++            val elapsedIdx = lines.indexOfFirst { it.startsWith("LastElapsed:") }
++            if (elapsedIdx != -1) lines[elapsedIdx] = elapsedLine else lines.add(elapsedLine)
++            lockFile.writeText(lines.joinToString("\n"))
+         } catch (_: Exception) {}
+     }
+ 
+@@ -84,6 +87,25 @@ class SessionLock(context: Context) {
+         }
+     }
+ 
++    /**
++     * elapsedRealtime resets on reboot, so a stored value larger than the
++     * current one proves the lock was written before this boot.
++     */
++    fun isFromPreviousBoot(): Boolean {
++        if (!isLocked) return false
++        return try {
++            val stored = lockFile.readLines()
++                .find { it.startsWith("LastElapsed:") }
++                ?.substringAfter("LastElapsed: ")
++                ?.toLongOrNull()
++                ?: return false
++            stored > SystemClock.elapsedRealtime()
++        } catch (e: Exception) {
++            Log.w(TAG, "Cannot read session lock boot marker", e)
++            false
++        }
++    }
++
+     companion object {
+         private const val TAG = "SessionLock"
+         private const val STALE_AFTER_MS = 120_000L
+-- 
+2.54.0 (Apple Git-157)
+
+
+From ee2339862983d3e31c4581b28d1794b330ac43d9 Mon Sep 17 00:00:00 2001
+From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 16:42:29 +0800
+Subject: [PATCH 4/6] M1: treat a process that still reports recording as the
+ file owner
+
+A frozen :recorder process stops its heartbeat after 120 s while still
+holding the active file. Only fall back to staleness when the process
+is gone or no longer reports recording; otherwise keep waiting so the
+file is never renamed and ACK-deleted under a live writer.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../presentation/RecordingGuardian.kt         | 36 ++++++++++++++-----
+ 1 file changed, 28 insertions(+), 8 deletions(-)
+
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
+index ab3e226..cafc433 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
+@@ -1,6 +1,8 @@
+ package com.jinn.talktothehand.presentation
+ 
++import android.app.ActivityManager
+ import android.app.ActivityOptions
++import android.app.Application
+ import android.app.PendingIntent
+ import android.content.BroadcastReceiver
+ import android.content.ComponentName
+@@ -25,6 +27,7 @@ class RecordingGuardian(private val context: Context) {
+     private val sessionState = SessionState(context)
+     private val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
++    private val isRecorderProcess = Application.getProcessName() == "${context.packageName}:recorder"
+ 
+     companion object {
+         private const val TAG = "Guardian"
+@@ -122,7 +125,8 @@ class RecordingGuardian(private val context: Context) {
+                     try {
+                         Log.i(TAG, "Boot startup sequence initiated.")
+                         val fromPreviousBoot = sessionLock.isFromPreviousBoot()
+-                        if (sessionLock.isLocked && !fromPreviousBoot && !sessionLock.isStale()) {
++                        if (sessionLock.isLocked && !fromPreviousBoot &&
++                            (!sessionLock.isStale() || recorderMayHoldFile())) {
+                             // LOCKED_BOOT_COMPLETED may already have recovered and
+                             // started recording; BOOT_COMPLETED must not recover it.
+                             Log.i(TAG, "Boot broadcast with a live session; leaving it running.")
+@@ -150,13 +154,16 @@ class RecordingGuardian(private val context: Context) {
+                     } finally {
+                         isHandlingStartup.set(false)
+                     }
+-                } else if (sessionLock.isLocked && !sessionLock.isStale()) {
++                } else if (sessionLock.isLocked &&
++                    (!sessionLock.isStale() || recorderMayHoldFile())) {
+                     // On app open or settings change the recorder may still be
+-                    // recording; its heartbeat keeps the lock fresh. Wait for the
+-                    // heartbeat to stop before recovering, otherwise an ACK could
+-                    // delete a file that is still being written.
++                    // recording; its heartbeat keeps the lock fresh. A frozen
++                    // process stops ticking, so also require the process to be
++                    // gone before recovering. Otherwise an ACK could delete a
++                    // file that is still being written.
+                     Log.i(TAG, "Live recording session detected; waiting for it to end.")
+-                    while (sessionLock.isLocked && !sessionLock.isStale() && isActive) {
++                    while (sessionLock.isLocked &&
++                        (!sessionLock.isStale() || recorderMayHoldFile()) && isActive) {
+                         delay(LOCK_RECHECK_MS)
+                     }
+                     ensureActive { return@launch }
+@@ -192,8 +199,8 @@ class RecordingGuardian(private val context: Context) {
+     }
+ 
+     private fun recoverAbandonedFile(force: Boolean = false) {
+-        if (!force && !sessionLock.isStale()) {
+-            Log.w(TAG, "Session heartbeat is still fresh; not recovering")
++        if (!force && (!sessionLock.isStale() || recorderMayHoldFile())) {
++            Log.w(TAG, "Session may still be alive; not recovering")
+             return
+         }
+         val lastPath = sessionLock.getLastFilePath() ?: return
+@@ -217,6 +224,19 @@ class RecordingGuardian(private val context: Context) {
+         sessionLock.unlock()
+     }
+ 
++    /**
++     * A frozen process stops its heartbeat but still holds the recording file.
++     * Only a process that still reports recording can hold the file; when the
++     * process list is unavailable, treat the recorder as alive. From inside the
++     * restarted recorder process, heartbeat staleness is used instead.
++     */
++    private fun recorderMayHoldFile(): Boolean {
++        if (isRecorderProcess || !config.isRecording) return false
++        val processes = (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
++            .runningAppProcesses ?: return true
++        return processes.any { it.processName == "${context.packageName}:recorder" }
++    }
++
+     fun startEngine(reason: String) {
+         try {
+             val intent = Intent(context, VoiceRecorderService::class.java).apply {
+-- 
+2.54.0 (Apple Git-157)
+
+
+From c7e92244d0e0ba9b03daebecf5d7bd9e1d8f5b9d Mon Sep 17 00:00:00 2001
+From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 16:45:57 +0800
+Subject: [PATCH 5/6] M1: finalize and restart when the recording engine dies
+
+A mic or codec error ends the recording job without stopEngine(), so
+isRecording stayed true and the session stayed locked; auto-recovery
+was then starved by the liveness guard. Finalize the partial chunk,
+report stopped, unlock, and restart after a short delay. Treat any
+live :recorder process as the lock owner so cross-process config
+staleness cannot reopen the recovery race.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../presentation/RecordingGuardian.kt         |  8 +++----
+ .../presentation/VoiceRecorderService.kt      | 23 ++++++++++++++++++-
+ 2 files changed, 26 insertions(+), 5 deletions(-)
+
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
+index cafc433..7d9ff43 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/RecordingGuardian.kt
+@@ -226,12 +226,12 @@ class RecordingGuardian(private val context: Context) {
+ 
+     /**
+      * A frozen process stops its heartbeat but still holds the recording file.
+-     * Only a process that still reports recording can hold the file; when the
+-     * process list is unavailable, treat the recorder as alive. From inside the
+-     * restarted recorder process, heartbeat staleness is used instead.
++     * Any live recorder process may own the locked file; when the process list
++     * is unavailable, treat it as alive. From inside the restarted recorder
++     * process, heartbeat staleness is used instead.
+      */
+     private fun recorderMayHoldFile(): Boolean {
+-        if (isRecorderProcess || !config.isRecording) return false
++        if (isRecorderProcess) return false
+         val processes = (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+             .runningAppProcesses ?: return true
+         return processes.any { it.processName == "${context.packageName}:recorder" }
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
+index d579c19..384ed14 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
+@@ -35,6 +35,7 @@ class VoiceRecorderService : Service() {
+ 
+         private val VIBRATION_STOP = VibrationEffect.createOneShot(100, 80)
+         private const val HEARTBEAT_INTERVAL_MS = 30000L
++        private const val ENGINE_RESTART_DELAY_MS = 5000L
+         private const val BATTERY_CRITICAL_THRESHOLD = 2 // 2%
+         private const val NOTIFICATION_ID = 101
+         private const val CHANNEL_ID = "RecorderChannel"
+@@ -50,6 +51,8 @@ class VoiceRecorderService : Service() {
+     private val clients = mutableListOf<Messenger>()
+     private lateinit var messenger: Messenger
+     private var heartbeatCount = 0L
++    @Volatile
++    private var stopRequested = false
+ 
+     private val systemReceiver = object : BroadcastReceiver() {
+         override fun onReceive(context: Context?, intent: Intent?) {
+@@ -138,6 +141,7 @@ class VoiceRecorderService : Service() {
+ 
+     private suspend fun startEngine() {
+         if (recorder?.isRecording == true) return
++        stopRequested = false
+         
+         if (getBatteryLevel() <= BATTERY_CRITICAL_THRESHOLD) {
+             Log.e(TAG, "Cannot start engine: Battery too low (${getBatteryLevel()}%)")
+@@ -199,10 +203,26 @@ class VoiceRecorderService : Service() {
+                 
+                 if (currentSize > config.maxChunkSizeBytes) {
+                     performSplit()
+-                    break 
++                    break
+                 }
+                 delay(1000)
+             }
++
++            // The loop also ends without stopEngine() when the recorder job dies
++            // (mic or codec error). Finalize the partial chunk and restart so the
++            // session does not stay locked with a stale isRecording flag.
++            if (isActive && !stopRequested && recorder?.isRecording != true) {
++                Log.w(TAG, "Recording engine stopped unexpectedly; finalizing and restarting")
++                val oldFile = recorder?.currentFile
++                val duration = recorder?.durationMillis ?: 0L
++                if (oldFile != null) finalizeFile(oldFile, duration)
++                config.isRecording = false
++                updateSyncState(false, false)
++                reportStateToGuardian(false, isPaused = false, isHeartbeat = true)
++                sessionLock.unlock()
++                delay(ENGINE_RESTART_DELAY_MS)
++                if (isActive && !stopRequested) startEngine()
++            }
+         }
+     }
+ 
+@@ -235,6 +255,7 @@ class VoiceRecorderService : Service() {
+     }
+ 
+     private suspend fun stopEngine() {
++        stopRequested = true
+         val oldFile = recorder?.currentFile
+         val duration = recorder?.durationMillis ?: 0L
+         recorder?.stopRecording("UserStop")
+-- 
+2.54.0 (Apple Git-157)
+
+
+From c20f7cf758b60e78d045e33b11b7fa9dce627b09 Mon Sep 17 00:00:00 2001
+From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 16:48:49 +0800
+Subject: [PATCH 6/6] M1: join the dead recorder job before finalizing its
+ chunk
+
+The abnormal-end handler could finalize while cleanup was still
+flushing, letting the transfer snapshot an incomplete file and making
+the delayed restart hit an active job. Join the job first.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../com/jinn/talktothehand/presentation/VoiceRecorderService.kt  | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
+index 384ed14..b12b1f2 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
+@@ -214,6 +214,7 @@ class VoiceRecorderService : Service() {
+             if (isActive && !stopRequested && recorder?.isRecording != true) {
+                 Log.w(TAG, "Recording engine stopped unexpectedly; finalizing and restarting")
+                 val oldFile = recorder?.currentFile
++                recorder?.stopRecording("EngineError")
+                 val duration = recorder?.durationMillis ?: 0L
+                 if (oldFile != null) finalizeFile(oldFile, duration)
+                 config.isRecording = false
 -- 
 2.54.0 (Apple Git-157)
 
