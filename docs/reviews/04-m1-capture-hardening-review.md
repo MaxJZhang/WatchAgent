@@ -36,6 +36,12 @@
 - **已修**：异常收尾未 join 录音任务，可能让传输快照落在最终 flush 之前。
 - **接受**：pre-unlock 存储不可用时约 5–6 s 重启一次直至解锁；复制持续 ≥120 s 会无限重试但保留源文件；旧手表音频因无长度段被显式拒绝（双端必须同版本）；遥测 ACK 会丢失快照后追加行（遥测默认关闭）；ACK 守卫仍以心跳为准，但被进程与恢复门屏蔽。
 
+## 4.1 2026-12-13 追加审查（传输与 FGS 修复）
+
+- 范围：`c20f7cf..1a86380`（移除传输网络约束、线性 15 s 退避；捕获 microphone FGS `SecurityException`、发“点击恢复”通知），以及 `aa516a6` 的复审修复。
+- 结论：两处原始问题均已修复；新发现 catch 内 `RemoteLogger` 在锁定启动时可能因 `filesDir` 不可用再次抛异常，且手表未运行时申请 `POST_NOTIFICATIONS` 导致通知可能不显示。`aa516a6` 已用 `runCatching` 包裹日志、`stopSelf(startId)` 并补上通知权限申请。
+- 残余：telemetry 的 `REPLACE` 策略会在每次分段时重置其退避；`ForegroundServiceStartNotAllowedException` 由 Guardian 调用侧的通用捕获回退；均未真机验证。
+
 ## 5. 未验证项
 
 - 真机注入关闭失败、短读、对端停止读取、0 B、重复 ACK、进程冻结与异常引擎结束。

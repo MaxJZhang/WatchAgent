@@ -1,7 +1,7 @@
 From 9cb689202f853d1fa707894fb025294eba249e43 Mon Sep 17 00:00:00 2001
 From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 16:14:17 +0800
-Subject: [PATCH 1/6] M1: keep watch source until transfer verified, private
+Subject: [PATCH 1/8] M1: keep watch source until transfer verified, private
  phone storage
 
 - Phone: copy to app-private files/recordings (audio) and files/logs
@@ -675,7 +675,7 @@ index f2db5e1..191f768 100644
 From df8a68507f24916bb50db8af83896faaabe2df1e Mon Sep 17 00:00:00 2001
 From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 16:32:55 +0800
-Subject: [PATCH 2/6] M1: never treat a live session's file as abandoned
+Subject: [PATCH 2/8] M1: never treat a live session's file as abandoned
 
 Review of 9cb6892 found that opening the app or applying settings while
 recording could rename the active _temp chunk, transfer it, and let the
@@ -1056,7 +1056,7 @@ index 191f768..01167f8 100644
 From 69b1f0dea289bad91a6911490b47b4e63f69b67a Mon Sep 17 00:00:00 2001
 From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 16:39:52 +0800
-Subject: [PATCH 3/6] M1: detect reboot instead of forcing recovery on every
+Subject: [PATCH 3/8] M1: detect reboot instead of forcing recovery on every
  boot broadcast
 
 BOOT_COMPLETED can arrive after LOCKED_BOOT_COMPLETED already recovered
@@ -1166,7 +1166,7 @@ index 6503536..3388c4f 100644
 From ee2339862983d3e31c4581b28d1794b330ac43d9 Mon Sep 17 00:00:00 2001
 From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 16:42:29 +0800
-Subject: [PATCH 4/6] M1: treat a process that still reports recording as the
+Subject: [PATCH 4/8] M1: treat a process that still reports recording as the
  file owner
 
 A frozen :recorder process stops its heartbeat after 120 s while still
@@ -1270,7 +1270,7 @@ index ab3e226..cafc433 100644
 From c7e92244d0e0ba9b03daebecf5d7bd9e1d8f5b9d Mon Sep 17 00:00:00 2001
 From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 16:45:57 +0800
-Subject: [PATCH 5/6] M1: finalize and restart when the recording engine dies
+Subject: [PATCH 5/8] M1: finalize and restart when the recording engine dies
 
 A mic or codec error ends the recording job without stopEngine(), so
 isRecording stayed true and the session stayed locked; auto-recovery
@@ -1378,7 +1378,7 @@ index d579c19..384ed14 100644
 From c20f7cf758b60e78d045e33b11b7fa9dce627b09 Mon Sep 17 00:00:00 2001
 From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
 Date: Sun, 13 Dec 2026 16:48:49 +0800
-Subject: [PATCH 6/6] M1: join the dead recorder job before finalizing its
+Subject: [PATCH 6/8] M1: join the dead recorder job before finalizing its
  chunk
 
 The abnormal-end handler could finalize while cleanup was still
@@ -1402,6 +1402,219 @@ index 384ed14..b12b1f2 100644
                  val duration = recorder?.durationMillis ?: 0L
                  if (oldFile != null) finalizeFile(oldFile, duration)
                  config.isRecording = false
+-- 
+2.54.0 (Apple Git-157)
+
+
+From 1a86380a8e25db267d547fa83bd45b9e2c4408d2 Mon Sep 17 00:00:00 2001
+From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 19:37:57 +0800
+Subject: [PATCH 7/8] M1: unblock Data Layer transfers and survive blocked boot
+ FGS
+
+The transfer workers required a validated internet network, so a watch
+on Wi-Fi without validation backed off for hours and never sent a
+chunk. Remove the constraint (the Wear Data Layer needs no internet)
+and use a linear 15 s backoff. Catch the microphone FGS SecurityException
+raised when Android 16 blocks a background boot start: report it, post a
+tap-to-resume notification, and stop instead of crashing; the visible
+app start remains the eligible path.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../presentation/FileTransferManager.kt       |  7 ++--
+ .../presentation/VoiceRecorderService.kt      | 36 ++++++++++++++++++-
+ 2 files changed, 39 insertions(+), 4 deletions(-)
+
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt
+index 6481747..5ec0fda 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/FileTransferManager.kt
+@@ -47,9 +47,10 @@ class FileTransferManager(private val context: Context) {
+             
+         val transferWork = OneTimeWorkRequestBuilder<FileTransferWorker>()
+             .setInputData(workData)
+-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
++            // The Wear Data Layer needs no internet; requiring a validated network
++            // blocked transfers on Wi-Fi without validation.
+             .setInitialDelay(TRANSFER_INITIAL_DELAY_SEC, TimeUnit.SECONDS)
+-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, FileTransferWorker.BACKOFF_DELAY_MS, TimeUnit.MILLISECONDS)
++            .setBackoffCriteria(BackoffPolicy.LINEAR, FileTransferWorker.BACKOFF_DELAY_MS, TimeUnit.MILLISECONDS)
+             .build()
+ 
+         WorkManager.getInstance(context).enqueueUniqueWork(
+@@ -73,7 +74,7 @@ class FileTransferManager(private val context: Context) {
+ 
+         val logTransferWork = OneTimeWorkRequestBuilder<TelemetryTransferWorker>()
+             .setInputData(workData)
+-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
++            .setBackoffCriteria(BackoffPolicy.LINEAR, FileTransferWorker.BACKOFF_DELAY_MS, TimeUnit.MILLISECONDS)
+             .build()
+ 
+         WorkManager.getInstance(context).enqueueUniqueWork(
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
+index b12b1f2..9195f66 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
+@@ -38,6 +38,7 @@ class VoiceRecorderService : Service() {
+         private const val ENGINE_RESTART_DELAY_MS = 5000L
+         private const val BATTERY_CRITICAL_THRESHOLD = 2 // 2%
+         private const val NOTIFICATION_ID = 101
++        private const val FGS_BLOCKED_NOTIFICATION_ID = 102
+         private const val CHANNEL_ID = "RecorderChannel"
+     }
+ 
+@@ -127,7 +128,18 @@ class VoiceRecorderService : Service() {
+         }
+ 
+         val action = intent.action
+-        startForegroundWithMicrophone()
++        try {
++            startForegroundWithMicrophone()
++        } catch (e: SecurityException) {
++            // Android 14+ blocks a microphone FGS started from the background
++            // (e.g. BOOT_COMPLETED). Prompt for a visible start instead of crashing.
++            Log.e(TAG, "Microphone foreground service blocked; waiting for a visible start", e)
++            RemoteLogger(applicationContext).error(TAG, "FGS blocked: ${e.message}")
++            reportStateToGuardian(false, isPaused = false, isHeartbeat = true, error = "FGS_BLOCKED")
++            notifyFgsBlocked()
++            stopSelf()
++            return START_NOT_STICKY
++        }
+ 
+         serviceScope.launch {
+             when (action) {
+@@ -340,6 +352,28 @@ class VoiceRecorderService : Service() {
+         config.currentChunkSizeBytes = if (isRecordingNow) (recorder?.currentFileSize ?: 0L) else 0L
+     }
+ 
++    private fun notifyFgsBlocked() {
++        val intent = Intent(this, MainActivity::class.java).apply {
++            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
++        }
++        val pendingIntent = PendingIntent.getActivity(
++            this, 0, intent,
++            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
++        )
++        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
++            .setContentTitle("Recording paused")
++            .setContentText("Tap to open TalkToTheHand and resume recording.")
++            .setSmallIcon(R.mipmap.ic_launcher)
++            .setContentIntent(pendingIntent)
++            .setAutoCancel(true)
++            .build()
++        try {
++            getSystemService(NotificationManager::class.java).notify(FGS_BLOCKED_NOTIFICATION_ID, notification)
++        } catch (e: Exception) {
++            Log.w(TAG, "Failed to post FGS-blocked notification", e)
++        }
++    }
++
+     private fun startForegroundWithMicrophone() {
+         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+             .setContentTitle("TalkToTheHand")
+-- 
+2.54.0 (Apple Git-157)
+
+
+From aa516a6dcb339758f07ccd3b1fd5fc96ab10f24c Mon Sep 17 00:00:00 2001
+From: MaxJZhang <46222056+MaxJZhang@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 19:44:29 +0800
+Subject: [PATCH 8/8] M1: harden the blocked-FGS path and request notification
+ permission
+
+RemoteLogger reads filesDir, which is unavailable before unlock; wrap
+the log call so the boot catch cannot crash again. Stop only this start
+with stopSelf(startId). Request POST_NOTIFICATIONS on the watch so the
+tap-to-resume prompt can actually be shown on targetSdk 35.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+---
+ .../presentation/MainActivity.kt              | 22 ++++++++++++++++++-
+ .../presentation/VoiceRecorderService.kt      |  7 ++++--
+ 2 files changed, 26 insertions(+), 3 deletions(-)
+
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/MainActivity.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/MainActivity.kt
+index 898733a..8575281 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/MainActivity.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/MainActivity.kt
+@@ -1,14 +1,19 @@
+ package com.jinn.talktothehand.presentation
+ 
++import android.Manifest
+ import android.content.Context
+ import android.content.Intent
++import android.content.pm.PackageManager
+ import android.net.Uri
++import android.os.Build
+ import android.os.Bundle
+ import android.os.PowerManager
+ import android.provider.Settings
+ import android.util.Log
+ import androidx.activity.ComponentActivity
+ import androidx.activity.compose.setContent
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.core.content.ContextCompat
+ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+ 
+ /**
+@@ -19,13 +24,20 @@ class MainActivity : ComponentActivity() {
+ 
+     private lateinit var guardian: RecordingGuardian
+ 
++    private val notificationPermissionLauncher =
++        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
++            if (!granted) Log.w(TAG, "POST_NOTIFICATIONS denied; resume prompt may be hidden")
++        }
++
+     override fun onCreate(savedInstanceState: Bundle?) {
+         installSplashScreen()
+         super.onCreate(savedInstanceState)
+-        
++
+         Log.i(TAG, "MainActivity onCreate")
+         guardian = RecordingGuardian(this)
+ 
++        requestNotificationPermission()
++
+         // 1. Check and handle Battery Optimization (MARs/Freecess bypass)
+         checkBatteryOptimization()
+ 
+@@ -41,6 +53,14 @@ class MainActivity : ComponentActivity() {
+         }
+     }
+ 
++    private fun requestNotificationPermission() {
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
++            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
++            PackageManager.PERMISSION_GRANTED) {
++            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
++        }
++    }
++
+     /**
+      * Checks if the app is ignored from battery optimizations.
+      * Essential for bypassing Samsung MARs/Freecess freezing policies.
+diff --git a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
+index 9195f66..0f1096c 100644
+--- a/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
++++ b/wear/src/main/java/com/jinn/talktothehand/presentation/VoiceRecorderService.kt
+@@ -134,10 +134,13 @@ class VoiceRecorderService : Service() {
+             // Android 14+ blocks a microphone FGS started from the background
+             // (e.g. BOOT_COMPLETED). Prompt for a visible start instead of crashing.
+             Log.e(TAG, "Microphone foreground service blocked; waiting for a visible start", e)
+-            RemoteLogger(applicationContext).error(TAG, "FGS blocked: ${e.message}")
++            // RemoteLogger touches filesDir, which may be unavailable before unlock.
++            runCatching {
++                RemoteLogger(applicationContext).error(TAG, "FGS blocked: ${e.message}")
++            }.onFailure { Log.w(TAG, "Failed to record FGS block", it) }
+             reportStateToGuardian(false, isPaused = false, isHeartbeat = true, error = "FGS_BLOCKED")
+             notifyFgsBlocked()
+-            stopSelf()
++            stopSelf(startId)
+             return START_NOT_STICKY
+         }
+ 
 -- 
 2.54.0 (Apple Git-157)
 

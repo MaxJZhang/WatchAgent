@@ -10,7 +10,7 @@
 |---|---|---|
 | 产品与范围 | v0.3 已形成 | [需求基线](00-requirements-baseline.md)、[PRD](01-prd.md) |
 | 系统与数据契约 | v0.3 已形成，尚未由实现验证 | [架构](02-architecture.md)、[ADR](adr/README.md) |
-| 开源选型 | TalkToTheHand 候选 commit 已固定并保存 MIT 全文；双端 debug APK 已本地编译、安装并完成短录音 Data Layer 冒烟；A3 配置复测已跑通 2 MB 分段、应用打开恢复与 ACK 删除，但蓝牙断连静默丢音、重启启动依赖电池白名单；2026-12-13 加固候选 `c20f7cf` 已装机完成 A3H-20261213-01：录音 3 段+31.96 s 尾段正常，但传输 0 段、重启后麦克风 FGS 受限；ASR/分离/声纹候选已修订，未引入模型权重或锁定默认引擎 | [固定记录](../third_party/TalkToTheHand.md)、[调研](research/01-open-source-landscape.md)、[第三方登记](../THIRD_PARTY_NOTICES.md) |
+| 开源选型 | TalkToTheHand 候选 commit 已固定并保存 MIT 全文；双端 debug APK 已本地编译、安装并完成短录音 Data Layer 冒烟；A3 配置复测已跑通 2 MB 分段、应用打开恢复与 ACK 删除，但蓝牙断连静默丢音、重启启动依赖电池白名单；2026-12-13 加固候选 `c20f7cf` 的 A3H 复测录音正常但传输/重启失败；修复 `aa516a6`（去网络约束+线性退避、FGS 捕获+通知）已构建，待重测；ASR/分离/声纹候选已修订，未引入模型权重或锁定默认引擎 | [固定记录](../third_party/TalkToTheHand.md)、[调研](research/01-open-source-landscape.md)、[第三方登记](../THIRD_PARTY_NOTICES.md) |
 | 开发环境 | 手表、手机、iMac 与配对事实已登记；受控根目录在本机 `.env` | [开发指南环境表](07-development-guide.md#2-当前环境与待补信息)；磁盘实测 494.4 GB，与需求基线 1 TB 不一致 |
 | 测试材料 | 合成固定稿、35 分钟合成音频、故障记录表和重装/恢复清单已准备；M0-05 重装演练已通过 | [固定稿](../tests/fixtures/synthetic-script.txt)、[故障模板](benchmark/fault-record.md)、[重装清单](runbooks/reinstall-recovery.md)；音频仅在本机 `test-media/generated/` |
 | 工程底座 | Git、最小 Wear/Mobile 空工程与 CI 已建立 | [忽略规则](../.gitignore)、[CI 工作流](../.github/workflows/ci.yml)、[构建说明](07-development-guide.md#android-最小空工程)；双端 debug APK 已构建并安装到目标设备启动；仍无产品功能；`cff4369` 的 android job 曾因 `setup-android@v3` 失败，v4 修复后 [CI run 47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 通过 |
@@ -19,7 +19,7 @@
 | ASR 与摘要 | 未验证 | 无授权真实样本、模型对照、日报样例或质量结果 |
 | 部署与发布 | 仅有空工程 debug APK；无后端、远程入口、发布版本或恢复演练 | 双端空壳 APK 已安装到目标设备；无发布产物 |
 
-**结论：M0 工程准备已完成，M1 平台证伪进行中。2026-12-05 的原版与补丁版 A3 复测已完成主要取证：补丁把时间轴差从 52 s 降到 2.5–6.1 s，重启尾段 32.02 s 恢复重传；重启后自动开录会话进入 PAUSED，另有[源文件保留与私有存储风险](#4-当前待办m1)。按用户暂停指令，后续修复与重启后首段复测留待下次；门槛 A 未通过前不进入 M1.5。2026-12-13 加固候选 `c20f7cf` 已完成 A3H-20261213-01 真机复测：录音 3 段 + 恢复尾段正常，但手机 0 段（WorkManager 网络约束/退避）、重启后麦克风 FGS 受限未开录，判定不通过；待修复后重测。**
+**结论：M0 工程准备已完成，M1 平台证伪进行中。2026-12-05 的原版与补丁版 A3 复测已完成主要取证：补丁把时间轴差从 52 s 降到 2.5–6.1 s，重启尾段 32.02 s 恢复重传；重启后自动开录会话进入 PAUSED，另有[源文件保留与私有存储风险](#4-当前待办m1)。按用户暂停指令，后续修复与重启后首段复测留待下次；门槛 A 未通过前不进入 M1.5。2026-12-13 加固候选 `c20f7cf` 已完成 A3H-20261213-01 真机复测：录音 3 段 + 恢复尾段正常，但手机 0 段（WorkManager 网络约束/退避）、重启后麦克风 FGS 受限未开录，判定不通过；修复 `1a86380`/`aa516a6` 已构建，待重测。**
 
 ## 2. 里程碑状态
 
@@ -28,7 +28,7 @@
 | 阶段 | 状态 | 已完成事实 | 下一道退出条件 |
 |---|---|---|---|
 | M0 基线与工程准备 | 已完成 | 需求、架构、计划和文档协作规则已写；Git、忽略规则、环境模板与 CI 工作流已建立并通过首次 CI 运行；TalkToTheHand 候选 commit 与许可已固定；目标设备与 iMac 环境事实已登记；合成固定稿/音频、故障记录与重装清单已准备；双端空工程与同签名 APK 已构建并完成真机安装/启动/首屏验收（手表经临时手机中继）；M0-05 全新克隆、clean 构建与双端卸载-重装-启动-首屏通过；M0-04 代码修复复审通过；双端依赖清单已登记；CI 的 setup-android 弃用问题已修复并通过推送与 main 合并运行 | 已满足；发布签名与离线备份按审阅结论延后至分发前 |
-| M1 平台证伪 | 进行中 | 固定 commit `920b1f1` 双端已安装；短录音 Data Layer 冒烟通过；A3 首轮尾段已在手表找回（594.40 s）并经应用打开重传成功；配置 2 MB + Auto Start 后 A3-20261205-01 收到 2 个完整段（515.73 s/514.89 s），重启尾段 488.35 s 经打开应用恢复并 SHA 一致；首段墙钟/解码差约 52 s，上游 VAD 丢静音且无缺口记录；未加白名单重启无恢复，加白名单后重启恢复/重传生效（0 B 文件也被传）但 Activity 桥未自动开录；补丁 `4eeecc8` 已安装并完成 A3P-20261205-01：3 个 511 s 段，时间轴差降至 +2.5~+6.1 s，重启尾段 32.02 s 恢复重传；BootRecovery 自动创建会话但 PAUSED，RESUME 后继续；重启后首段待观察；加固候选 `c20f7cf` 已完成 A3H-20261213-01 真机复测：录音 3 段 + 尾段正常，但传输 0 段、重启后麦克风 FGS 受限；ADR-0002 仍为 Proposed | 修复传输约束与麦克风 FGS 后台启动限制后重测；确定采集底座是否可用 |
+| M1 平台证伪 | 进行中 | 固定 commit `920b1f1` 双端已安装；短录音 Data Layer 冒烟通过；A3 首轮尾段已在手表找回（594.40 s）并经应用打开重传成功；配置 2 MB + Auto Start 后 A3-20261205-01 收到 2 个完整段（515.73 s/514.89 s），重启尾段 488.35 s 经打开应用恢复并 SHA 一致；首段墙钟/解码差约 52 s，上游 VAD 丢静音且无缺口记录；未加白名单重启无恢复，加白名单后重启恢复/重传生效（0 B 文件也被传）但 Activity 桥未自动开录；补丁 `4eeecc8` 已安装并完成 A3P-20261205-01：3 个 511 s 段，时间轴差降至 +2.5~+6.1 s，重启尾段 32.02 s 恢复重传；BootRecovery 自动创建会话但 PAUSED，RESUME 后继续；重启后首段待观察；加固候选 `c20f7cf` 的 A3H 失败；修复 `aa516a6` 已构建（传输去约束+线性退避、FGS 捕获+通知+权限）；ADR-0002 仍为 Proposed | 用修复版重测 A3，验证传输与重启后可见启动；确定采集底座是否可用 |
 | M1.5 第一批真实拾音 | 未开始 | 样本与 Nano/Paraformer 快测方法已定义 | 人耳可辨度及两种 ASR 同样本快测 |
 | M2a 可恢复的本地入库 | 未开始 | 清单、副本、回执与删除契约已设计 | Benchmark B、故障注入及恢复报告 |
 | M2b 远程入口 | 未开始 | 云职责已限定 | 独立安全、撤销、断链和恢复补试验收 |
@@ -75,7 +75,7 @@
 | 2026-12-05 | 开发指南补充手表 ADB 连接：手机 nc 中继与 `adb forward` USB 隧道 | 复测中 Mac 与手机不在同一网段，USB 隧道可用；文档检查与单元测试在本次分支提交中运行 |
 | 2026-12-13 | 调整本地开发、风险分级、GitHub 同步与 CI 范围，安装本仓库推送钩子 | 本地 14 项测试、29 份 Markdown 链接检查通过。临时 SHA-256 仓库验证推送拦截与放行、多提交与跨端改名的构建选择、敏感文件名拦截。未推送，远端 CI 待验。无新真机结论，回滚见[开发指南](07-development-guide.md#4-分支提交与-pr) |
 | 2026-12-13 | M1 加固候选补丁 `c20f7cf`（`9cb6892`…`c20f7cf` 六个本地提交）：手机端应用私有存储、`fsync` 文件与目录、长度校验后才 ACK；手表端期望长度校验、复制看门狗、0 B 保留、焦点自愈；活跃会话心跳/进程保护、异常引擎收尾重启 | 独立审查五轮，最终无阻断/重要项；双端 BUILD SUCCESSFUL；Wear APK 61,399,951 B SHA-256 `32a30852…`、Mobile 14,528,430 B `648d1570…`；仅静态审查与构建，未装机，未注入关闭失败/短读/卡死/冻结故障 |
-| 2026-12-13 | A3H-20261213-01 真机复测：`c20f7cf` 双端安装；手表家庭 Wi-Fi；相同 A3 故障序列 | 录音 3 段 + 恢复尾段，解码 517.44/512.93/515.62/31.96 s，差 +1.9~+5.4 s；手机 `files/recordings` 从未创建、监听服务未绑定，WorkManager 任务因 `NetworkType.CONNECTED` 约束/指数退避延迟数小时；17:43 重启后 microphone FGS `SecurityException` 未开录，19:29 用户交互后重启可自动开录；判定不通过，见私有报告 `m1-fault-report-A3H-20261213-01.md` |
+| 2026-12-13 | A3H-20261213-01 真机复测：`c20f7cf` 双端安装；手表家庭 Wi-Fi；相同 A3 故障序列 | 录音 3 段 + 恢复尾段，解码 517.44/512.93/515.62/31.96 s，差 +1.9~+5.4 s；手机 `files/recordings` 从未创建、监听服务未绑定，WorkManager 任务因 `NetworkType.CONNECTED` 约束/指数退避延迟数小时；17:43 重启后 microphone FGS `SecurityException` 未开录，19:29 用户交互后重启可自动开录；判定不通过，见私有报告 `m1-fault-report-A3H-20261213-01.md`；修复 `1a86380`/`aa516a6` 已构建，待重测 |
 
 ## 4. 当前待办：M1
 
@@ -91,7 +91,7 @@ M0 已完成。M1 的目标是用已固定的原版 TalkToTheHand 在目标设�
 
 2026-12-13 候选补丁实现：手机接收端写入私有目录临时文件，`fsync` 后改名并再 `fsync` 目录，按 channel path 的期望字节数校验，两个流都成功关闭后才 ACK；手表随 channel path 发送期望长度并在复制后校验，阻塞复制超时由独立看门狗关闭 channel；0 B 文件在恢复与周期检查中只保留跳过；永久焦点丢失每 5 s 重试，获得焦点后自动 RESUME；会话锁记录心跳与 `elapsedRealtime`，活跃/冻结进程不恢复 `_temp`，引擎异常结束时封装分段、解锁并自动重启。增量补丁 [m1-capture-hardening.patch](../third_party/patches/m1-capture-hardening.patch)，按 `4eeecc8` 之上应用；双端必须配对升级，旧手表音频因无长度段会被拒绝。旧脚本读取公共 Downloads，复测前必须改用 `run-as` 私有目录。
 
-2026-12-13 A3H-20261213-01 真机复测（私有报告 `m1-fault-report-A3H-20261213-01.md`）：手表在家庭 Wi-Fi，3 个完整段 517.44/512.93/515.62 s + 恢复尾段 31.96 s，时间轴差 +1.9~+5.4 s，录音本身通过；手机 `files/recordings` 从未创建，`VoiceRecordingListenerService` 未绑定，WorkManager 任务因 `NetworkType.CONNECTED` 约束/指数退避延迟数小时；17:43 重启后 `:recorder` 启动 microphone 前台服务抛 `SecurityException`（Android 16 后台 FGS 限制）未开录，19:29 用户交互后重启可自动开录。下一步：移除传输 worker 的网络约束并改用短/线性退避；捕获 FGS SecurityException 并回退到可见 Activity/提示；修复后重测。
+2026-12-13 A3H-20261213-01 真机复测（私有报告 `m1-fault-report-A3H-20261213-01.md`）：手表在家庭 Wi-Fi，3 个完整段 517.44/512.93/515.62 s + 恢复尾段 31.96 s，时间轴差 +1.9~+5.4 s，录音本身通过；手机 `files/recordings` 从未创建，`VoiceRecordingListenerService` 未绑定，WorkManager 任务因 `NetworkType.CONNECTED` 约束/指数退避延迟数小时；17:43 重启后 `:recorder` 启动 microphone 前台服务抛 `SecurityException`（Android 16 后台 FGS 限制）未开录，19:29 用户交互后重启可自动开录。下一步：移除传输 worker 的网络约束并改用短/线性退避；捕获 FGS SecurityException 并回退到可见 Activity/提示；修复后重测。修复 `1a86380`/`aa516a6` 已构建：传输去约束+线性 15 s 退避，FGS 捕获后发“点击恢复”通知并申请 POST_NOTIFICATIONS，待重测。
 
 - **阻断真实采样，可能丢失唯一副本。** 手机 `VoiceRecordingListenerService.kt` 第 121–146 行在流关闭前设置成功标志。关闭抛错后可能删除目标、继续发送文件名 ACK，手表 `TransferAckListenerService.kt` 第 38–42 行据此删除源文件。注入关闭失败、短读、更新零行及重复 ACK，检查失败无成功回执且源文件保留。M1 禁止用手机 ACK 清理真实原音，M2a 按 [ADR-0005](adr/0005-chunk-replica-model.md) 验证 iMac 持久化回执。
 - **阻断真实采样，存储范围不符。** 同一手机服务第 97–116 行将录音和日志写入公共 Downloads。切换至应用私有目录并实测无公共副本，核对可见启动和授权后才可进入真实采样。
@@ -100,9 +100,9 @@ M0 已完成。M1 的目标是用已固定的原版 TalkToTheHand 在目标设�
 
 下次继续：
 
-1. 修复传输：移除 `FileTransferManager` 两个 worker 的 `NetworkType.CONNECTED` 约束（Data Layer 不需要互联网），将指数退避改为线性/短间隔，或在 app 打开/网络变化时重置延迟；重建候选。
-2. 修复重启自动开录：捕获 `VoiceRecorderService` 启动 microphone FGS 的 `SecurityException`，不崩溃；回退到可见 Activity 或提示用户打开应用。记录 Android 16 后台 FGS 限制，M1 接受“重启后需一次可见交互”或设计通知/表盘入口。
-3. 复测：优先手机热点（已验证网络）或确认家庭 Wi-Fi 已验证；重启后保持手表亮屏/交互一次，验证传输、BootRecovery 首段与长录；通过后判定 M1 与 ADR-0002。
+1. 复测（修复 `aa516a6`）：安装新 Wear APK；优先手机热点或确认家庭 Wi-Fi 已验证；重启后如出现“Recording paused”通知，点击打开应用一次以可见启动；验证传输、BootRecovery 首段与长录。
+2. 传输故障注入（关闭失败、短读、对端停止读取、0 B、重复 ACK）仍待执行；注意私有存储下卸载手机会删除未取走的录音。
+3. 补测删除时机、手机→手表命令；通过后判定 M1 与 ADR-0002。
 4. 证据（私有）：`m1-fault-report-A3H-20261213-01.md`、`m1-fault-run-20261213-hardening.log`、`m1-A3H-20261213-*.aac`；脚本 `m1-fault-run-20261213-hardening.py`；新补丁 `third_party/patches/m1-capture-hardening.patch`。
 
 上游 debug APK 在 `~/WatchAgent-tools/upstream/TalkToTheHand-920b1f1/`（仓库外）；手机全新安装需确认 MIUI“继续安装”弹窗；Mac→手表无线 ADB 需手机中继，Mac 与手机不同网段时用 USB `adb forward` 隧道。完整范围见[执行清单 M1](04-execution-plan.md)，不在此复制长期 backlog。
@@ -127,7 +127,7 @@ M0-04 与 M0-05 已完成：双端安装/启动/首屏与重装演练通过，�
 
 ## 6. 下次更新入口
 
-**下一任务见[当前待办](#4-当前待办m1)：修复传输网络约束与麦克风 FGS 后台启动限制，再复测 A3。**`4eeecc8` 的时间轴与尾段恢复仍成立（A3H 差 +1.9~+5.4 s、尾段 31.96 s）；`c20f7cf` 的 A3H 复测录音正常，但手机 0 段、重启后 FGS 受限，判定不通过。修复后重测通过再判定 M1 与 ADR-0002；不进入 M1.5。M0-01 至 M0-05 已完成。
+**下一任务见[当前待办](#4-当前待办m1)：用修复版 `aa516a6` 重测 A3（传输去约束+线性退避、FGS 捕获+通知）。**`4eeecc8` 的时间轴与尾段恢复仍成立（A3H 差 +1.9~+5.4 s、尾段 31.96 s）；`c20f7cf` 的 A3H 复测录音正常，但手机 0 段、重启后 FGS 受限，判定不通过。修复已构建；重测通过再判定 M1 与 ADR-0002；不进入 M1.5。M0-01 至 M0-05 已完成。
 
 功能交付、暂停交接或阶段结论变化时集中更新本页：
 
