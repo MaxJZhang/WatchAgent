@@ -17,7 +17,7 @@
 | Wear/Mobile 构建 | `./gradlew :wear:assembleDebug :mobile:assembleDebug` | 双端 APK 路径、包名与签名一致性 |
 | 双端安装与启动 | `adb -s <watch-serial> install -r wear/build/outputs/apk/debug/wear-debug.apk`<br>`adb -s <phone-serial> install -r mobile/build/outputs/apk/debug/mobile-debug.apk`<br>`adb -s <watch-serial> shell am start -W -n com.watchagent/com.watchagent.wear.MainActivity`<br>`adb -s <phone-serial> shell am start -W -n com.watchagent/com.watchagent.mobile.MainActivity` | 两台设备同时在线时必须用 `-s` 指定；两个 APK 同包名同签名，不能安装到同一台设备，重复 `-r` 会覆盖；`adb uninstall com.watchagent` 会删除该端应用数据。M0-04/M0-05 已验证双端安装/启动/首屏与重装；Xiaomi/HyperOS 全新 ADB 安装会弹“继续安装”，需在手机上确认（`adb install --no-streaming` 可稳定复现）；Mac↔手表无线单播被隔离，手表需经手机中继（见进展页） |
 | iMac 后端与 worker | 未建立 | Python 依赖、服务启动、数据目录、数据库迁移和停止方式 |
-| 单元/集成/UI 测试 | 文档检查与文档单元测试已建立；应用测试未建立 | 各层命令、必要设备和报告位置 |
+| 单元/集成/UI 测试 | 文档检查与文档单元测试、M1.5 ASR 运行器测试已建立；应用测试未建立 | 各层命令、必要设备和报告位置 |
 | 格式、lint、类型检查 | 未建立 | 固定工具版本及单模块/全仓命令 |
 | 文档检查 | `python3 scripts/check_docs.py`<br>`python3 -m unittest discover -s tests -v` | 检查本地链接与标题锚点；跳过 `.git` 与嵌套 checkout（如 `.claude/worktrees`）；测试正常、失败和路径边界 |
 | 合成音频 | `scripts/generate_synthetic_audio.sh`（macOS：say/afconvert/ffmpeg） | 固定稿 SHA-256、实际时长、输出目录；音频不入库 |
@@ -53,6 +53,22 @@ adb connect 127.0.0.1:5590
 ```
 
 手表熄屏或重启会断开；重新打开无线调试后端口变化，必须重建中继。录音期间保持手表充电可减少断连。
+
+### M1.5 双引擎 ASR 快测（iMac）
+
+- 运行时：`~/WatchAgent-tools/runtime/funasr-llamacpp-v1.4.29/`（FunASR GitHub Release `v1.4.29` 的 `funasr-llamacpp-macos-arm64.tar.gz`，归档 SHA-256 与发布 `SHA256SUMS` 一致）。
+- 固定权重：`~/WatchAgent-tools/models/funasr-gguf/`；Nano 使用 `funasr-encoder-f16.gguf` + `qwen3-0.6b-q8_0.gguf`，Paraformer 使用 `paraformer-q8.gguf`，两者都加 `fsmn-vad.gguf`。revision、文件 SHA-256 与许可见[第三方模型记录](../third_party/models.md)。
+- 同样本运行（输入为手表 AAC 或已有 WAV，输出含原始转写，写在受控目录；脚本拒绝写入仓库和覆盖已有目录）：
+
+```bash
+python3 scripts/m1_5_asr_run.py "$WATCHAGENT_PRIVATE_DIR"/media/<样本目录>/*.aac \
+  --runtime-dir ~/WatchAgent-tools/runtime/funasr-llamacpp-v1.4.29 \
+  --models-dir ~/WatchAgent-tools/models/funasr-gguf \
+  --out "$WATCHAGENT_PRIVATE_DIR"/evidence/<运行编号>/
+```
+
+- 每个样本先由 `ffmpeg` 解码为 16 kHz 单声道 16-bit WAV，再依次运行 Nano 与 Paraformer（v1.4.29 命令行没有线程或 batch 参数，线程条件见[第三方模型记录](../third_party/models.md)）。用 PATH 中的 BSD `time -l`（本机为 `/usr/bin/time`）记录墙钟耗时、峰值 RSS 与 swaps；解码失败、引擎非零退出、空输出或测量解析失败都写入 `summary.json` 并让命令退出非零。输出目录与私有文件权限分别为 0700/0600；被强杀时系统临时目录可能残留临时 WAV。脚本测试：`python3 -m unittest tests.test_m1_5_asr_run -v`。
+- 只处理本机小样本，不进入正式后端或生产链路；真人样本与转写只留受控目录。
 
 ### 依赖清单
 
