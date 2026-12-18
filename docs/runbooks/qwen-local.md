@@ -13,7 +13,7 @@
 | [oMLX v0.8.5](https://github.com/jundot/omlx/releases/tag/v0.8.5) | commit 318f6c65e1ba74772233e67b0c0e1b094f5ba96c，Apache-2.0。独立 CLI 环境，保留旧桌面和 Homebrew 安装。该版本[音频路由](https://github.com/jundot/omlx/blob/v0.8.5/omlx/api/audio_routes.py)转交 prompt，0.4.0 不转交 |
 | [Silero VAD v6.3](https://github.com/snakers4/silero-vad/tree/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01) | MIT，ONNX CPU 单线程，独立校验权重。仅在 iMac 检测，手表不裁剪音频 |
 | [Qwen3-ASR MLX](https://huggingface.co/mlx-community/Qwen3-ASR-1.7B-8bit/tree/a8379a2e2f9e313c9292cdf1af4055ab56d50d55) | 8bit，约 2.47 GB。[上游模型](https://huggingface.co/Qwen/Qwen3-ASR-1.7B)与转换卡均声明 Apache-2.0 |
-| [Qwen3.8-4B-Distill MLX](https://huggingface.co/RolanDorisTech/Qwen3.8-4B-Distill-MLX-4bit/tree/cf55f7bbf47c3bef9aa725ba6d5cfd274caa858c) | 约 2.51 GB，RolanDorisTech 混合位宽量化。[empero-ai 蒸馏模型](https://huggingface.co/empero-ai/Qwen3.8-4B-Distill)基于 Qwen3.5-4B，使用 Qwen3.8 教师。量化卡正文及蒸馏卡声明 Apache-2.0，量化仓未附独立 LICENSE。仅本机评估，分发前复核许可链 |
+| [Qwen3.8-4B-Distill MLX](https://huggingface.co/RolanDorisTech/Qwen3.8-4B-Distill-MLX-4bit/tree/cf55f7bbf47c3bef9aa725ba6d5cfd274caa858c) | 约 2.51 GB，RolanDorisTech 混合位宽量化。[empero-ai 蒸馏模型](https://huggingface.co/empero-ai/Qwen3.8-4B-Distill)基于 Qwen3.5-4B，使用 Qwen3.8 教师。量化卡与蒸馏卡声明 Apache-2.0，两仓均无独立 LICENSE；基础 Qwen3.5-4B 为 Apache-2.0，教师 Qwen3.8-2.4T-A95B 为 [Qwen3.8-Max License](../../third_party/licenses/Qwen3.8-Max.txt)（允许衍生，保留声明，大商业阈值见全文）。仅本机评估，分发前复核许可链 |
 
 安装示例使用独立目录，首次运行需联网。下列命令不替换现有环境。安装前确认路径是新建的专用目录，后续复用同版本锁文件。
 

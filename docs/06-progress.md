@@ -6,7 +6,7 @@
 
 ## 1. 当前快照
 
-2026-12-18 用户已确定 [Qwen 双模型选型](adr/0006-local-qwen.md) 并按 [ADR-0007](adr/0007-qwen-always-review.md) 默认启用 Qwen3.8 按块常开纠错。[部署手册和单块验证脚本](runbooks/qwen-local.md)已提供，私有 `qwen-v1` 完成 oMLX 0.8.5 双实例部署与合成固定稿/5 段有真值朗读/6 段自然录音对照：Qwen3-ASR prompt 默认关闭；纠错默认 `always` 批量模式（Qwen3.8 7/7 成功、真实样本每批约 1.4–3.0s、4 条有效修正无误改）；Qwen3.5-4B 因 5GB 守卫 prefill 失败不采用。纠错进程峰值 footprint 约 3.3 GB（替代采样）；本机无 Xcode/Instruments，VM Tracker 正式 6GB 验收与 M1.5 人耳试听仍待完成。
+2026-12-18 用户已确定 [Qwen 双模型选型](adr/0006-local-qwen.md) 并按 [ADR-0007](adr/0007-qwen-always-review.md) 默认启用 Qwen3.8 按块常开纠错。[部署手册和单块验证脚本](runbooks/qwen-local.md)已提供，私有 `qwen-v1` 完成 oMLX 0.8.5 双实例部署与合成固定稿/5 段有真值朗读/6 段自然录音对照：Qwen3-ASR prompt 默认关闭；纠错默认 `always` 批量模式（Qwen3.8 7/7 成功、真实样本每批约 1.4–3.0s、4 条有效修正无误改）；Qwen3.5-4B 因 5GB 守卫 prefill 失败不采用。纠错进程峰值 footprint 约 3.3 GB（替代采样）；本机无 Xcode/Instruments，VM Tracker 正式 6GB 验收与 M1.5 人耳试听仍待完成。Qwen3.8 许可链证据已核查并登记（本地评估可用，分发前复核保留）。
 
 | 维度 | 实际状态 | 证据或缺口 |
 |---|---|---|
@@ -91,6 +91,7 @@
 | 2026-12-18 | 默认 always 配置第一轮 6 段自然录音复测与音频电平检查 | 6/6 rc=0，review_batches 全部 ok、无 review_failed；采纳 2 条 edits（其中 1 条可疑，无真值待人工核对），拒绝 old==new 2 条、numeric 2 条；RTF 0.181–0.306（首批冷加载约 7.3s）；1 个空段；两轮近削波样本占比 0.0000–0.0189%，未见大面积削波；人工试听与真值核对仍待 |
 | 2026-12-18 | 修复 always 模式精确 glossary 映射被数字守卫拒绝（如 `千问三ASR→Qwen3-ASR`）：精确错误→正确映射对放行，非映射数字/否定/时段编辑仍拒绝 | 46 项测试与 34 个 Markdown 检查通过；文档同步并清理真实转写片段；独立 Linus 审阅受影响范围复核通过（阻断项关闭，无新增阻断）；剩余 Instruments 6GB 正式验收与 M1.5 人工试听 |
 | 2026-12-18 | 657 s 合成长录音默认 always 复测：首次第 4 批输出截断（finish_reason=length，512 tokens），后续 8 段 review_unavailable；实现截断二分拆批重试并补测试 | 修复前私有证据 `qwen-d72669b03364a231.json`：rc=2、32 段、4 批中 1 批 failed、8 段 skipped、RTF 0.287、ASR footprint 峰值 4.06 GB、LLM 4.43 GB；修复后 `qwen-4834e5a1da369ee3.json`：rc=0、32/32 段完成纠错、8 条 batch 记录（1 条 truncated 后拆为 3+3 成功）、1 条建议未匹配合成固定稿期望待人工核对、RTF 0.311、ASR 峰值 4.05 GB、LLM 4.08 GB、swap 未增长；46 项测试与文档检查通过；私有报告 `qwen-v1/long-run-report.md`；独立 Linus 审阅受影响范围复核通过（非阻断文档建议已处理）；Instruments 正式验收仍待 |
+| 2026-12-18 | Qwen3.8 许可链证据核查（公开 Hugging Face API、模型卡与许可证文本） | 教师 `Qwen/Qwen3.8-2.4T-A95B` rev `4f885e51…` 为 Qwen3.8-Max License（允许使用/修改/分发/蒸馏衍生，须保留版权与许可声明；>1 亿 MAU 或 >2000 万美元月收入需显著展示模型名；连续 12 个月收入 >5000 万美元的 MaaS/AI 办公助手业务需另行授权）；基础 `Qwen/Qwen3.5-4B` rev `851bf6e8…` 为 Apache-2.0 并附 LICENSE；蒸馏仓 `empero-ai/Qwen3.8-4B-Distill` rev `c83cb7aa…` 模型卡声明 Apache-2.0，量化仓 `RolanDorisTech/Qwen3.8-4B-Distill-MLX-4bit` rev `cf55f7bb…` README 声明 Apache-2.0，两仓均无独立 LICENSE；全文/模型卡哈希存私有 `qwen-v1/licenses/`，教师许可全文登记 `third_party/licenses/Qwen3.8-Max.txt`；结论：本地单用户评估可用，分发前保留声明并向发布方复核许可链（非法律意见） |
 
 ## 4. 当前待办：M1.5
 
@@ -100,11 +101,11 @@ M1 已于 2026-12-13 完成（门槛 A 通过；ADR-0002 Accepted；条件：And
 - 6 段自然手表录音（`~/WatchAgent-private/media/m1-5/`）完成 Nano/Paraformer 30 s/15 s 与 Qwen 链路对照；私有报告 `m1-5-20261218-01/comparison.md`、`-02/comparison-15s.md`、`omlx-eval-20261218-01/report.md`。
 - 5 段有真值朗读稿（`media/m1-5-round2/`，工况 1–5 经用户确认）完成 Qwen A/B/C 与 Nano/Paraformer 30/15 s 的 CER、关键词与 RTF 对照；私有报告 `media/m1-5-round2/comparison.md`。
 - Qwen 双模型链路在私有 `qwen-v1` 部署验证；默认 `config/qwen-pilot.json`：`prompt=false`、`review=true`、`review_mode=always`（仅配 Qwen3.8，ADR-0007）；Qwen3.5-4B 批量常开在 5GB 守卫下失败，不采用；报告 `qwen-v1/validation-report.md`、`qwen-v1/always-comparison.md`。
-- 剩余：用户试听确认人耳可辨度与关键事实（及实际工况偏差）；Instruments VM Tracker 6GB 正式验收（本机仅有 Command Line Tools）；默认 always 已在第一轮 6 段自然录音复测（6/6 成功，2 条建议待人工核对）；657 s 合成长录音截断二分重试后 32/32 段完成纠错（1 条建议待人工核对）。
+- 剩余：用户试听确认人耳可辨度与关键事实（及实际工况偏差）；Instruments VM Tracker 6GB 正式验收（本机仅有 Command Line Tools）；默认 always 已在第一轮 6 段自然录音复测（6/6 成功，2 条建议待人工核对）；657 s 合成长录音截断二分重试后 32/32 段完成纠错（1 条建议待人工核对）；Qwen3.8 许可链证据已核查（本地评估可用，分发前保留声明并复核）。
 
 下次继续：
 
-1. 用户试听 5 段朗读稿和/或 6 段自然录音，确认人耳可辨度、工况偏差与关键事实，据此判定 M1.5 出口（目标场景有可用证据 → M2a；可调整 → 同条件复测；不可用 → 暂停正式入库开发）。
+1. 用户试听 5 段朗读稿和/或 6 段自然录音，确认人耳可辨度、工况偏差与关键事实（私有清单 `~/WatchAgent-private/media/listening-checklist.md`，第二轮模板 `media/m1-5-round2/notes.txt`），据此判定 M1.5 出口（目标场景有可用证据 → M2a；可调整 → 同条件复测；不可用 → 暂停正式入库开发）。
 2. 补 Instruments 6GB 正式验收与真实长录音复测（合成 657 s 与第一轮 6 段自然录音已完成）；服务启动与停止见[部署手册](runbooks/qwen-local.md)，当前服务已停止。
 3. 通过后进入 M2a 本地入库（[ADR-0005](adr/0005-chunk-replica-model.md) 持久化回执）；M1 传输/删除/配置/故障注入证据已闭环。私有证据还包括 `m1-fault-report-*.md`、`m1-A3H2-*.aac`、`m1-5-smoke-20261217-01/`、`qwen-*/`。
 
