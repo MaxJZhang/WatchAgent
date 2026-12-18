@@ -90,7 +90,7 @@
 | 2026-12-18 | Qwen 链路独立 Linus审阅：基线 `96fd24c`→`ab13889`，修复提交 `bd3468e` 及非阻断文档/测试修订 | 独立 subagent 审阅：两项阻断（大小写不敏感仓库路径绕过、关键事实过滤边界文档不符）关闭后结论“通过”；46 项测试与 34 个 Markdown 检查通过；非阻断项（失败状态语义、批处理边界、废弃代码、权限/哈希、文档/登记）已处理；第一轮 6 段批量常开复测已完成；剩余 Instruments 6GB 正式验收与 M1.5 人工试听 |
 | 2026-12-18 | 默认 always 配置第一轮 6 段自然录音复测与音频电平检查 | 6/6 rc=0，review_batches 全部 ok、无 review_failed；采纳 2 条 edits（其中 1 条可疑，无真值待人工核对），拒绝 old==new 2 条、numeric 2 条；RTF 0.181–0.306（首批冷加载约 7.3s）；1 个空段；两轮近削波样本占比 0.0000–0.0189%，未见大面积削波；人工试听与真值核对仍待 |
 | 2026-12-18 | 修复 always 模式精确 glossary 映射被数字守卫拒绝（如 `千问三ASR→Qwen3-ASR`）：精确错误→正确映射对放行，非映射数字/否定/时段编辑仍拒绝 | 46 项测试与 34 个 Markdown 检查通过；文档同步并清理真实转写片段；独立 Linus 审阅受影响范围复核通过（阻断项关闭，无新增阻断）；剩余 Instruments 6GB 正式验收与 M1.5 人工试听 |
-| 2026-12-18 | 657 s 合成长录音默认 always 复测：首次第 4 批输出截断（finish_reason=length，512 tokens），后续 8 段 review_unavailable；实现截断二分拆批重试并补测试 | 修复前私有证据 `qwen-d72669b03364a231.json`：rc=2、32 段、4 批中 1 批 failed、8 段 skipped、RTF 0.287、ASR footprint 峰值 4.06 GB、LLM 4.43 GB；修复后 `qwen-4834e5a1da369ee3.json`：rc=0、32/32 段完成纠错、8 条 batch 记录（1 条 truncated 后拆为 3+3 成功）、1 条建议未匹配合成固定稿期望待人工核对、RTF 0.311、ASR 峰值 4.05 GB、LLM 4.08 GB、swap 未增长；46 项测试与文档检查通过；私有报告 `qwen-v1/long-run-report.md`；Instruments 正式验收仍待 |
+| 2026-12-18 | 657 s 合成长录音默认 always 复测：首次第 4 批输出截断（finish_reason=length，512 tokens），后续 8 段 review_unavailable；实现截断二分拆批重试并补测试 | 修复前私有证据 `qwen-d72669b03364a231.json`：rc=2、32 段、4 批中 1 批 failed、8 段 skipped、RTF 0.287、ASR footprint 峰值 4.06 GB、LLM 4.43 GB；修复后 `qwen-4834e5a1da369ee3.json`：rc=0、32/32 段完成纠错、8 条 batch 记录（1 条 truncated 后拆为 3+3 成功）、1 条建议未匹配合成固定稿期望待人工核对、RTF 0.311、ASR 峰值 4.05 GB、LLM 4.08 GB、swap 未增长；46 项测试与文档检查通过；私有报告 `qwen-v1/long-run-report.md`；独立 Linus 审阅受影响范围复核通过（非阻断文档建议已处理）；Instruments 正式验收仍待 |
 
 ## 4. 当前待办：M1.5
 
@@ -105,7 +105,7 @@ M1 已于 2026-12-13 完成（门槛 A 通过；ADR-0002 Accepted；条件：And
 下次继续：
 
 1. 用户试听 5 段朗读稿和/或 6 段自然录音，确认人耳可辨度、工况偏差与关键事实，据此判定 M1.5 出口（目标场景有可用证据 → M2a；可调整 → 同条件复测；不可用 → 暂停正式入库开发）。
-2. 补 Instruments 6GB 正式验收与批量常开在真实样本/长录音上的复测；服务启动与停止见[部署手册](runbooks/qwen-local.md)，当前服务已停止。
+2. 补 Instruments 6GB 正式验收与真实长录音复测（合成 657 s 与第一轮 6 段自然录音已完成）；服务启动与停止见[部署手册](runbooks/qwen-local.md)，当前服务已停止。
 3. 通过后进入 M2a 本地入库（[ADR-0005](adr/0005-chunk-replica-model.md) 持久化回执）；M1 传输/删除/配置/故障注入证据已闭环。私有证据还包括 `m1-fault-report-*.md`、`m1-A3H2-*.aac`、`m1-5-smoke-20261217-01/`、`qwen-*/`。
 
 ## 5. 当前阻塞与待用户补充

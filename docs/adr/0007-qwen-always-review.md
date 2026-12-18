@@ -11,7 +11,7 @@
 - 默认 `config/qwen-pilot.json` 使用 `review_mode: "always"`、`prompt: false`、`review: true`，仅配 Qwen3.8-4B-Distill-MLX-4bit；`aliases` 模式保留为兼容/保守回退。
 - 每个非空且 ≤500 字的 `ok` 段按块送纠错（每批最多 6 段/800 字符，`max_tokens=512`），LLM 返回带段号的 `{"edits":[{"id","old","new","reason"}]}`；每段最多采纳 5 条。
 - 只保留结构化、可校验的编辑：old 必须在段内唯一且不等于 new；拒绝非 JSON、schema 错误、非法 id、同段编辑重叠/重复、总条数 >30。逐条丢弃并记入 `review_rejected`：长度/换行/空理由、old==new、old/new 含数字/全角/中文/财务数字字符、否定词或时段词集合变化、new 精确等于 glossary 错误键、超过每段 5 条；精确匹配 glossary 错误→正确映射的编辑除外（词表仍禁止金额、人物、日期、时段词、否定关系和任务状态）；人名、单位语义等其他事实不保证自动拦截，依赖提示词与人工核对。
-- 批输出截断（`finish_reason` 非 `stop`）时按二分拆批重试，并在 `review_batches` 记 `truncated`；仅剩单段仍截断或遇到非 JSON、schema 错误、非法 id、同段编辑重叠/重复、总条数 >30 时记为 `failed`。
+- 批输出截断（`finish_reason` 非 `stop`）时按二分拆批重试，并在 `review_batches` 记 `truncated`（父条目与成功子条目 ids 重叠，统计按行级 `review_batch` 或叶子条目）；仅剩单段仍截断或遇到非 JSON、schema 错误、非法 id、同段编辑重叠/重复、总条数 >30 时记为 `failed`。
 - 建议只写 `suggestion`/`review_edits`/`review_batch`，`raw` 原文不变，不自动覆盖、不生成任务或提醒；批耗时记入 `review_batches`；最终失败后本块剩余 ok 段记 `review_skipped=review_unavailable`。
 - ASR 保持 `prompt=false`；Qwen3.5-4B 不进入默认链路；仍不引入降噪或第二 ASR。
 
