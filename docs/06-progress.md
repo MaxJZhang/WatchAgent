@@ -21,7 +21,7 @@
 | ASR 与摘要 | 未验证（质量） | 2026-12-18 固定 FunASR 对照并部署 Qwen 双模型：Qwen3-ASR-1.7B-8bit 在 6 段自然录音 6/6 成功（旧版整文件 RTF 0.163）；5 段有真值朗读 Qwen 无 prompt CER 10.2–44.4%，远讲/多人中英优于 Nano/Para，Nano 背景噪声数字专名最好（12.8%），Para 摩擦最好（17.7%）；Qwen prompt 出现术语泄漏已默认关闭；无 prompt 别名纠错 6/6 正确；按块常开纠错 Qwen3.8 7/7 成功、4 条有效修正、数字格式改动被过滤；Qwen3.5-4B 因内存守卫不采用；人工试听与 Instruments 6GB 正式验收待完成 |
 | 部署与发布 | 仅有空工程 debug APK；无后端、远程入口、发布版本或恢复演练 | 双端空壳 APK 已安装到目标设备；无发布产物 |
 
-**结论：M0 工程准备已完成，M1 平台证伪已完成（2026-12-13）。M1.5 已固定 FunASR 对照与 Qwen 双模型链路（ADR-0006/0007）：6 段自然录音与 5 段有真值朗读完成对照；Qwen prompt 默认关闭、纠错默认按块常开（Qwen3.8 7/7 成功、4 条有效修正）；Qwen3.5-4B 因 5GB 守卫不采用；第一轮 6 段自然录音已完成默认 always 复测（2 条建议待人工核对）；657 s 合成长录音复测发现批输出截断，已实现截断/契约错误二分拆批重试并复测 32/32 段完成；6 段自然录音拼接 438.4 s 真实长录音复测发现 edit 键漂移触发 schema 错误，已扩展契约错误二分重试并复测 27/27 非空段完成。剩余：用户试听确认人耳可辨度与关键事实、Instruments 6GB 正式验收；通过后再进入 M2a。**
+**结论：M0 工程准备已完成，M1 平台证伪已完成（2026-12-13）。M1.5 已固定 FunASR 对照与 Qwen 双模型链路（ADR-0006/0007）：6 段自然录音与 5 段有真值朗读完成对照；Qwen prompt 默认关闭、纠错默认按块常开（Qwen3.8 7/7 成功、4 条有效修正）；Qwen3.5-4B 因 5GB 守卫不采用；第一轮 6 段自然录音已完成默认 always 复测（2 条建议待人工核对）；657 s 合成长录音复测发现批输出截断，已实现截断/契约错误二分拆批重试并复测 32/32 段完成；6 段自然录音拼接 438.4 s 真实长录音复测发现 edit 键漂移触发 schema 错误，已扩展契约错误二分重试并复测 27/27 非空段完成；M1 A3H2 516 s 单段连续手表录音复测 rc=0、27/27 段完成。剩余：用户试听确认人耳可辨度与关键事实、Instruments 6GB 正式验收；通过后再进入 M2a。**
 
 ## 2. 里程碑状态
 
@@ -91,7 +91,8 @@
 | 2026-12-18 | 默认 always 配置第一轮 6 段自然录音复测与音频电平检查 | 6/6 rc=0，review_batches 全部 ok、无 review_failed；采纳 2 条 edits（其中 1 条可疑，无真值待人工核对），拒绝 old==new 2 条、numeric 2 条；RTF 0.181–0.306（首批冷加载约 7.3s）；1 个空段；两轮近削波样本占比 0.0000–0.0189%，未见大面积削波；人工试听与真值核对仍待 |
 | 2026-12-18 | 修复 always 模式精确 glossary 映射被数字守卫拒绝（如 `千问三ASR→Qwen3-ASR`）：精确错误→正确映射对放行，非映射数字/否定/时段编辑仍拒绝 | 47 项测试与 34 个 Markdown 检查通过；文档同步并清理真实转写片段；独立 Linus 审阅受影响范围复核通过（阻断项关闭，无新增阻断）；剩余 Instruments 6GB 正式验收与 M1.5 人工试听 |
 | 2026-12-18 | 657 s 合成长录音默认 always 复测：首次第 4 批输出截断（finish_reason=length，512 tokens），后续 8 段 review_unavailable；实现截断二分拆批重试并补测试 | 修复前私有证据 `qwen-d72669b03364a231.json`：rc=2、32 段、4 批中 1 批 failed、8 段 skipped、RTF 0.287、ASR footprint 峰值 4.06 GB、LLM 4.43 GB；修复后 `qwen-4834e5a1da369ee3.json`：rc=0、32/32 段完成纠错、8 条 batch 记录（1 条 truncated 后拆为 3+3 成功）、1 条建议未匹配合成固定稿期望待人工核对、RTF 0.311、ASR 峰值 4.05 GB、LLM 4.08 GB、swap 未增长；47 项测试与文档检查通过；私有报告 `qwen-v1/long-run-report.md`；独立 Linus 审阅受影响范围复核通过（非阻断文档建议已处理）；Instruments 正式验收仍待 |
-| 2026-12-18 | 6 段自然录音顺序拼接 438.4 s 真实长录音压力复测：第 3 批模型输出部分 edit 用 `previous` 键代替 `old` 触发 schema 错误，后续 12 段 review_unavailable；扩展契约错误二分重试并补测试 | 修复前私有证据 `qwen-7c82618c6cf5324b.json`：rc=2、28 段（27 ok + 1 empty_review）、3 批中 1 批 failed ValueError、12 段 review_unavailable、RTF 0.221、ASR footprint 峰值 4.04 GB、LLM 4.06 GB；修复后 `qwen-3a65cf5e0057b001.json`：rc=0、27/27 非空段完成纠错、7 条 batch 记录（1 条 invalid 拆为 3+3 成功）、2 条建议、5 条拒绝、无 review_failed、RTF 0.252、ASR 峰值 4.09 GB、LLM 4.33 GB、swap 未增长；47 项测试与文档检查通过；私有报告 `qwen-v1/real-long-run-report.md`；独立 Linus 审阅受影响范围复核通过（非阻断文档/格式建议已处理）；单段连续真实长录音、人工试听与 Instruments 正式验收仍待 |
+| 2026-12-18 | 6 段自然录音顺序拼接 438.4 s 真实长录音压力复测：第 3 批模型输出部分 edit 用 `previous` 键代替 `old` 触发 schema 错误，后续 12 段 review_unavailable；扩展契约错误二分重试并补测试 | 修复前私有证据 `qwen-7c82618c6cf5324b.json`：rc=2、28 段（27 ok + 1 empty_review）、3 批中 1 批 failed ValueError、12 段 review_unavailable、RTF 0.221、ASR footprint 峰值 4.04 GB、LLM 4.06 GB；修复后 `qwen-3a65cf5e0057b001.json`：rc=0、27/27 非空段完成纠错、7 条 batch 记录（1 条 invalid 拆为 3+3 成功）、2 条建议、5 条拒绝、无 review_failed、RTF 0.252、ASR 峰值 4.09 GB、LLM 4.33 GB、swap 未增长；47 项测试与文档检查通过；私有报告 `qwen-v1/real-long-run-report.md`；独立 Linus 审阅受影响范围复核通过（非阻断文档/格式建议已处理）；人工试听与 Instruments 正式验收仍待 |
+| 2026-12-18 | 单段连续真实手表长录音默认 always 复测：M1 A3H2 516 s 连续录音（合成固定稿，非私人谈话） | 私有证据 `qwen-fc0661e1d91206a0.json`：rc=0、27/27 段完成纠错、7 条 batch 记录（1 条 truncated 拆为 3+3 成功）、5 条建议、24 条拒绝、3 条 decode_warnings、RTF 0.353、ASR footprint 峰值 4.05 GB、LLM 4.35 GB、swap 未增长；47 项测试与文档检查通过；私有报告 `qwen-v1/continuous-long-run-report.md`；人工试听与 Instruments 正式验收仍待 |
 | 2026-12-18 | Qwen3.8 许可链证据核查（公开 Hugging Face API、模型卡与许可证文本） | 教师 `Qwen/Qwen3.8-2.4T-A95B` rev `4f885e51…` 为 Qwen3.8-Max License（允许使用/修改/分发/蒸馏衍生，须保留版权与许可声明；>1 亿 MAU 或 >2000 万美元月收入需显著展示模型名；连续 12 个月收入 >5000 万美元的 MaaS/AI 办公助手业务需另行授权）；基础 `Qwen/Qwen3.5-4B` rev `851bf6e8…` 为 Apache-2.0 并附 LICENSE；蒸馏仓 `empero-ai/Qwen3.8-4B-Distill` rev `c83cb7aa…` 模型卡声明 Apache-2.0，量化仓 `RolanDorisTech/Qwen3.8-4B-Distill-MLX-4bit` rev `cf55f7bb…` README 声明 Apache-2.0，两仓均无独立 LICENSE；全文/模型卡哈希存私有 `qwen-v1/licenses/`，教师许可全文登记 `third_party/licenses/Qwen3.8-Max.txt`；结论：本地单用户评估可用，分发前保留声明并向发布方复核许可链（非法律意见） |
 
 ## 4. 当前待办：M1.5
@@ -102,12 +103,12 @@ M1 已于 2026-12-13 完成（门槛 A 通过；ADR-0002 Accepted；条件：And
 - 6 段自然手表录音（`~/WatchAgent-private/media/m1-5/`）完成 Nano/Paraformer 30 s/15 s 与 Qwen 链路对照；私有报告 `m1-5-20261218-01/comparison.md`、`-02/comparison-15s.md`、`omlx-eval-20261218-01/report.md`。
 - 5 段有真值朗读稿（`media/m1-5-round2/`，工况 1–5 经用户确认）完成 Qwen A/B/C 与 Nano/Paraformer 30/15 s 的 CER、关键词与 RTF 对照；私有报告 `media/m1-5-round2/comparison.md`。
 - Qwen 双模型链路在私有 `qwen-v1` 部署验证；默认 `config/qwen-pilot.json`：`prompt=false`、`review=true`、`review_mode=always`（仅配 Qwen3.8，ADR-0007）；Qwen3.5-4B 批量常开在 5GB 守卫下失败，不采用；报告 `qwen-v1/validation-report.md`、`qwen-v1/always-comparison.md`。
-- 剩余：用户试听确认人耳可辨度与关键事实（及实际工况偏差）；Instruments VM Tracker 6GB 正式验收（本机仅有 Command Line Tools）；默认 always 已在第一轮 6 段自然录音复测（6/6 成功，2 条建议待人工核对）；657 s 合成长录音与 6 段自然录音拼接 438.4 s 真实长录音在截断/契约错误二分重试后均完成非空段纠错；单段连续真实长录音仍待；Qwen3.8 许可链证据已核查（本地评估可用，分发前保留声明并复核）。
+- 剩余：用户试听确认人耳可辨度与关键事实（及实际工况偏差）；Instruments VM Tracker 6GB 正式验收（本机仅有 Command Line Tools）；默认 always 已在第一轮 6 段自然录音复测（6/6 成功，2 条建议待人工核对）；657 s 合成长录音、6 段自然录音拼接 438.4 s 与 M1 A3H2 516 s 单段连续手表录音在截断/契约错误二分重试后均完成非空段纠错；Qwen3.8 许可链证据已核查（本地评估可用，分发前保留声明并复核）。
 
 下次继续：
 
 1. 用户试听 5 段朗读稿和/或 6 段自然录音，确认人耳可辨度、工况偏差与关键事实（私有清单 `~/WatchAgent-private/media/listening-checklist.md`，第二轮模板 `media/m1-5-round2/notes.txt`），据此判定 M1.5 出口（目标场景有可用证据 → M2a；可调整 → 同条件复测；不可用 → 暂停正式入库开发）。
-2. 补 Instruments 6GB 正式验收与单段连续真实长录音复测（合成 657 s、6 段自然录音拼接 438.4 s 与第一轮 6 段自然录音已完成）；服务启动与停止见[部署手册](runbooks/qwen-local.md)，当前服务已停止。
+2. 补 Instruments 6GB 正式验收（合成 657 s、6 段自然录音拼接 438.4 s、M1 A3H2 516 s 单段连续手表录音与第一轮 6 段自然录音复测已完成）；服务启动与停止见[部署手册](runbooks/qwen-local.md)，当前服务已停止。
 3. 通过后进入 M2a 本地入库（[ADR-0005](adr/0005-chunk-replica-model.md) 持久化回执）；M1 传输/删除/配置/故障注入证据已闭环。私有证据还包括 `m1-fault-report-*.md`、`m1-A3H2-*.aac`、`m1-5-smoke-20261217-01/`、`qwen-*/`。
 
 ## 5. 当前阻塞与待用户补充
