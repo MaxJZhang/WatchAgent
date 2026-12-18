@@ -154,6 +154,7 @@ class QwenPilotTest(unittest.TestCase):
     def test_default_config_disables_prompt_and_enables_always_review(self):
         self.assertIs(CFG["prompt"], False)
         self.assertEqual(CFG["review_mode"], "always")
+        self.assertEqual(CFG["threshold"], 0.35)
 
     def test_run_success_saves_report_and_suggestions(self):
         with TemporaryDirectory() as folder:
