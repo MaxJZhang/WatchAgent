@@ -57,11 +57,12 @@ else:
     assert "--enc" not in args
     assert base("-m") == "paraformer-q8.gguf"
 assert base("--vad") == "fsmn-vad.gguf"
+maxseg = value("--vad-maxseg") if "--vad-maxseg" in args else "default"
 wav_path = value("-a")
 with wave.open(wav_path, "rb") as w:
     assert (w.getnchannels(), w.getframerate(), w.getsampwidth()) == (1, 16000, 2)
 with open(os.environ["FAKE_CALL_LOG"], "a", encoding="utf-8") as log:
-    log.write(f"{{ENGINE}} {{wav_path}}\\n")
+    log.write(f"{{ENGINE}} {{wav_path}} {{maxseg}}\\n")
 sys.stderr.write(f"fake {{ENGINE}} log\\n")
 {body}
 """
@@ -113,18 +114,26 @@ class RunTest(unittest.TestCase):
         self.sample.write_bytes(b"fake audio payload")
         self.out = base / "out"
 
-    def run_script(self, samples=None, env_extra=None, out=None):
+    def run_script(self, samples=None, env_extra=None, out=None, extra_args=()):
         env = {k: v for k, v in os.environ.items() if not k.startswith("FAKE_")}
         env["PATH"] = str(self.fakebin) + os.pathsep + env.get("PATH", "")
         env["FAKE_CALL_LOG"] = str(self.call_log)
         env.update(env_extra or {})
         args = [sys.executable, str(SCRIPT), "--runtime-dir", str(self.runtime),
-                "--models-dir", str(self.models), "--out", str(out or self.out)]
+                "--models-dir", str(self.models), "--out", str(out or self.out), *extra_args]
         args += [str(s) for s in (samples if samples is not None else [self.sample])]
         return subprocess.run(args, capture_output=True, text=True, env=env)
 
     def summary(self):
         return json.loads((self.out / "summary.json").read_text(encoding="utf-8"))
+
+    def engine_calls(self):
+        calls = {}
+        for line in self.call_log.read_text().splitlines():
+            engine, rest = line.split(" ", 1)
+            wav, maxseg = rest.rsplit(" ", 1)
+            calls[engine] = (wav, maxseg)
+        return calls
 
     def test_both_engines_get_the_same_decoded_wav_and_private_output(self):
         result = self.run_script()
@@ -134,10 +143,12 @@ class RunTest(unittest.TestCase):
         self.assertEqual(sample["status"], "ok")
         self.assertEqual(sample["decoded_seconds"], 1.0)
         self.assertEqual(sample["sha256"], sha256_file(self.sample))
-        calls = dict(line.split(" ", 1) for line in self.call_log.read_text().splitlines())
+        calls = self.engine_calls()
         self.assertEqual(set(calls), {"nano", "paraformer"})
-        self.assertEqual(calls["nano"], calls["paraformer"])
-        self.assertFalse(Path(calls["nano"]).exists())
+        self.assertEqual(calls["nano"][0], calls["paraformer"][0])
+        self.assertEqual(calls["nano"][1], "default")
+        self.assertIsNone(summary["vad_maxseg_ms"])
+        self.assertFalse(Path(calls["nano"][0]).exists())
         for engine, text in (("nano", "Nano 转写"), ("paraformer", "Paraformer 转写")):
             entry = sample["engines"][engine]
             self.assertEqual(entry["status"], "ok")
@@ -154,6 +165,18 @@ class RunTest(unittest.TestCase):
                          sha256_file(self.models / "fsmn-vad.gguf"))
         self.assertEqual(summary["runtime"]["nano"]["sha256"],
                          sha256_file(self.runtime / "llama-funasr-cli"))
+
+    def test_vad_maxseg_option_reaches_both_engines_and_rejects_non_positive(self):
+        result = self.run_script(extra_args=("--vad-maxseg-ms", "15000"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.engine_calls()
+        self.assertEqual(calls["nano"][1], "15000")
+        self.assertEqual(calls["paraformer"][1], "15000")
+        self.assertEqual(self.summary()["vad_maxseg_ms"], 15000)
+        invalid_out = Path(self.temp.name) / "invalid-maxseg"
+        result = self.run_script(extra_args=("--vad-maxseg-ms", "0"), out=invalid_out)
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(invalid_out.exists())
 
     def test_engine_failure_is_recorded_with_measurements_and_other_engine_runs(self):
         result = self.run_script(env_extra={"FAKE_NANO_RC": "7"})

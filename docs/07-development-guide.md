@@ -67,7 +67,7 @@ python3 scripts/m1_5_asr_run.py "$WATCHAGENT_PRIVATE_DIR"/media/<样本目录>/*
   --out "$WATCHAGENT_PRIVATE_DIR"/evidence/<运行编号>/
 ```
 
-- 每个样本先由 `ffmpeg` 解码为 16 kHz 单声道 16-bit WAV，再依次运行 Nano 与 Paraformer（v1.4.29 命令行没有线程或 batch 参数，线程条件见[第三方模型记录](../third_party/models.md)）。用 PATH 中的 BSD `time -l`（本机为 `/usr/bin/time`）记录墙钟耗时、峰值 RSS 与 swaps；解码失败、引擎非零退出、空输出或测量解析失败都写入 `summary.json` 并让命令退出非零。输出目录与私有文件权限分别为 0700/0600；被强杀时系统临时目录可能残留临时 WAV。脚本测试：`python3 -m unittest tests.test_m1_5_asr_run -v`。
+- 每个样本先由 `ffmpeg` 解码为 16 kHz 单声道 16-bit WAV，再依次运行 Nano 与 Paraformer（v1.4.29 命令行没有线程或 batch 参数，线程条件见[第三方模型记录](../third_party/models.md)）。用 PATH 中的 BSD `time -l`（本机为 `/usr/bin/time`）记录墙钟耗时、峰值 RSS 与 swaps；解码失败、引擎非零退出、空输出或测量解析失败都写入 `summary.json` 并让命令退出非零。输出目录与私有文件权限分别为 0700/0600；被强杀时系统临时目录可能残留临时 WAV。长段退化对照时加 `--vad-maxseg-ms 15000`（传给两个引擎并记入 `summary.json`；默认不传，使用运行时默认 30 s）。脚本测试：`python3 -m unittest tests.test_m1_5_asr_run -v`。
 - 只处理本机小样本，不进入正式后端或生产链路；真人样本与转写只留受控目录。
 
 ### 依赖清单

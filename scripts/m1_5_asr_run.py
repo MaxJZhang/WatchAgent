@@ -60,20 +60,20 @@ def inside_repo(path):
         current = current.parent
 
 
-def engine_command(engine, binary, model_dir, wav):
-    vad = str(model_dir / "fsmn-vad.gguf")
+def engine_command(engine, binary, model_dir, wav, vad_maxseg_ms=None):
+    vad = ["--vad", str(model_dir / "fsmn-vad.gguf")]
+    if vad_maxseg_ms is not None:
+        vad += ["--vad-maxseg", str(vad_maxseg_ms)]
     if engine == "nano":
         return [str(binary), "--enc", str(model_dir / "funasr-encoder-f16.gguf"),
-                "-m", str(model_dir / "qwen3-0.6b-q8_0.gguf"),
-                "--vad", vad, "-a", str(wav)]
-    return [str(binary), "-m", str(model_dir / "paraformer-q8.gguf"),
-            "--vad", vad, "-a", str(wav)]
+                "-m", str(model_dir / "qwen3-0.6b-q8_0.gguf"), *vad, "-a", str(wav)]
+    return [str(binary), "-m", str(model_dir / "paraformer-q8.gguf"), *vad, "-a", str(wav)]
 
 
-def run_engine(engine, binary, model_dir, wav, sample_dir, time_bin):
+def run_engine(engine, binary, model_dir, wav, sample_dir, time_bin, vad_maxseg_ms=None):
     transcript = sample_dir / f"{engine}.txt"
     stderr_log = sample_dir / f"{engine}.stderr.txt"
-    command = [time_bin, "-l", *engine_command(engine, binary, model_dir, wav)]
+    command = [time_bin, "-l", *engine_command(engine, binary, model_dir, wav, vad_maxseg_ms)]
     started = time.monotonic()
     proc = subprocess.run(command, capture_output=True, text=True, errors="replace")
     elapsed = time.monotonic() - started
@@ -110,8 +110,11 @@ def main(argv=None):
     parser.add_argument("--runtime-dir", required=True, type=Path)
     parser.add_argument("--models-dir", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--vad-maxseg-ms", type=int, default=None)
     args = parser.parse_args(argv)
 
+    if args.vad_maxseg_ms is not None and args.vad_maxseg_ms <= 0:
+        fail("--vad-maxseg-ms must be positive")
     out = args.out.resolve()
     if inside_repo(out):
         fail(f"output must be outside the repository: {out}")
@@ -146,6 +149,7 @@ def main(argv=None):
     summary = {
         "created_at_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "threads_note": "runtime v1.4.29 CLI has no thread or batch flag; source sets encoder/Paraformer compute to 8 threads and leaves Nano decoder on llama.cpp defaults",
+        "vad_maxseg_ms": args.vad_maxseg_ms,
         "runtime": {name: {"binary": str(binaries[name]), "sha256": sha256_file(binaries[name])}
                     for name in ENGINES},
         "models": {name: {"path": str(model_dir / name), "sha256": sha256_file(model_dir / name)}
@@ -185,7 +189,8 @@ def main(argv=None):
                 write_private(out / "summary.json", json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
                 continue
             for engine in ENGINES:
-                result = run_engine(engine, binaries[engine], model_dir, wav, sample_dir, time_bin)
+                result = run_engine(engine, binaries[engine], model_dir, wav, sample_dir,
+                                    time_bin, args.vad_maxseg_ms)
                 entry["engines"][engine] = result
                 if result["status"] != "ok":
                     failures += 1
