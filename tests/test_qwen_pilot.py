@@ -319,6 +319,14 @@ class QwenPilotTest(unittest.TestCase):
         post.return_value["choices"][0]["finish_reason"] = "length"
         with self.assertRaises(q.ReviewTruncated):
             q.review_batch([(0, "", "SRA说明")], CFG)
+        post.return_value = {"choices": [{"finish_reason": "stop", "message": {
+            "content": "not json"}}]}
+        with self.assertRaises(q.ReviewInvalid):
+            q.review_batch([(0, "", "SRA说明")], CFG)
+        post.return_value = {"choices": [{"finish_reason": "stop", "message": {
+            "content": '{"edits":[{"id":0,"previous":"SRA","new":"SLA","reason":"x"}]}'}}]}
+        with self.assertRaises(q.ReviewInvalid):
+            q.review_batch([(0, "", "SRA说明")], CFG)
         cfg = {**CFG, "aliases": {"胜利路": "示例路"}}
         post.return_value = {"choices": [{"finish_reason": "stop", "message": {
             "content": '{"edits":[{"id":0,"old":"势利路","new":"胜利路","reason":"专名"}]}'}}]}
@@ -573,6 +581,33 @@ class QwenPilotTest(unittest.TestCase):
                              ["truncated", "failed"])
             self.assertEqual(report["segments"][0]["review_failed"], "ReviewTruncated")
             self.assertEqual(report["segments"][2]["review_skipped"], "review_unavailable")
+
+    def test_run_always_retries_invalid_schema_batch(self):
+        with TemporaryDirectory() as folder:
+            base = q.Path(folder).resolve()
+            audio = base / "sample.wav"
+            audio.write_bytes(b"fixture")
+            config = base / "pilot.json"
+            config.write_text(json.dumps({**CFG, "review_mode": "always"}))
+            args = SimpleNamespace(audio=audio, config=config, vad=None, vad_only=False)
+
+            def review(items, cfg):
+                if len(items) > 1:
+                    raise q.ReviewInvalid("schema")
+                idx, _, raw = items[0]
+                return {idx: (raw, [], [])}
+
+            with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(base), OMLX_API_KEY="test"), \
+                 patch.object(q.os, "umask"), \
+                 patch.object(q, "decode", return_value=(bytes(128), [])), \
+                 patch.object(q, "detect", return_value=[[0, 16], [16, 32]]), \
+                 patch.object(q, "transcribe", side_effect=["一", "二"]), \
+                 patch.object(q, "review_batch", side_effect=review):
+                q.run(args)
+            report = json.loads(next((base / "evidence").glob("*.json")).read_text())
+            self.assertEqual([b["status"] for b in report["review_batches"]],
+                             ["invalid", "ok", "ok"])
+            self.assertTrue(all("review_failed" not in r for r in report["segments"]))
 
     def test_review_failure_preserves_raw_and_stops_review(self):
         with TemporaryDirectory() as folder:

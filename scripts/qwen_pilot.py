@@ -35,6 +35,10 @@ class ReviewTruncated(ValueError):
     pass
 
 
+class ReviewInvalid(ValueError):
+    pass
+
+
 def spans(scores, length, cfg):
     # Join nearby speech, split long runs at the lowest speech score near the end.
     frame = 512
@@ -259,8 +263,15 @@ def review_batch(items, cfg):
         raise ValueError("invalid review content")
     wrong_keys = {k for k, v in cfg["aliases"].items() if k != v}
     allowed_pairs = {(k, v) for k, v in cfg["aliases"].items() if k != v}
-    return apply_batch_edits(items, json.loads(content), wrong_keys=wrong_keys,
-                             allowed_pairs=allowed_pairs)
+    try:
+        parsed = json.loads(content)
+    except json.JSONDecodeError as error:
+        raise ReviewInvalid("invalid json") from error
+    try:
+        return apply_batch_edits(items, parsed, wrong_keys=wrong_keys,
+                                 allowed_pairs=allowed_pairs)
+    except ValueError as error:
+        raise ReviewInvalid(str(error)) from error
 
 
 def inside_repo(path):
@@ -409,9 +420,10 @@ def run(args):
                             row["suggestion"] = suggestion
                 except (OSError, http.client.HTTPException, LookupError, ValueError, TypeError, IndexError) as e:
                     elapsed = round(time.monotonic() - t, 3)
-                    if isinstance(e, ReviewTruncated) and len(batch) > 1:
+                    if isinstance(e, (ReviewTruncated, ReviewInvalid)) and len(batch) > 1:
+                        status = "truncated" if isinstance(e, ReviewTruncated) else "invalid"
                         review_batches.append({"ids": [idx for idx, _, _ in batch],
-                                               "seconds": elapsed, "status": "truncated",
+                                               "seconds": elapsed, "status": status,
                                                "error": type(e).__name__})
                         mid = len(batch) // 2
                         flush_batch(batch[:mid])
