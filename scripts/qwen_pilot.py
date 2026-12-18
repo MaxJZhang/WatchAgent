@@ -165,7 +165,7 @@ def review(raw, previous, pairs, cfg):
     return patch(raw, pairs, json.loads(content))
 
 
-def normalize_edit(raw, edit, wrong_keys=None):
+def normalize_edit(raw, edit, wrong_keys=None, allowed_pairs=None):
     if not isinstance(edit, dict) or set(edit) != {"old", "new", "reason"}:
         raise ValueError("schema")
     old, new, reason = edit["old"], edit["new"], edit["reason"]
@@ -175,12 +175,13 @@ def normalize_edit(raw, edit, wrong_keys=None):
         raise ValueError("invalid edit")
     if any(c in "\r\n\t" for c in old + new) or not reason.strip():
         raise ValueError("invalid edit")
-    if NUM_RE.search(old) or NUM_RE.search(new):
-        raise ValueError("numeric change")
-    if NEG_RE.findall(old) != NEG_RE.findall(new):
-        raise ValueError("negation change")
-    if TIME_RE.findall(old) != TIME_RE.findall(new):
-        raise ValueError("time change")
+    if not allowed_pairs or (old, new) not in allowed_pairs:
+        if NUM_RE.search(old) or NUM_RE.search(new):
+            raise ValueError("numeric change")
+        if NEG_RE.findall(old) != NEG_RE.findall(new):
+            raise ValueError("negation change")
+        if TIME_RE.findall(old) != TIME_RE.findall(new):
+            raise ValueError("time change")
     if wrong_keys and new in wrong_keys:
         raise ValueError("glossary key")
     if raw.count(old) != 1:
@@ -188,7 +189,7 @@ def normalize_edit(raw, edit, wrong_keys=None):
     return old, new, reason.strip()[:120]
 
 
-def apply_batch_edits(items, answer, limit=5, wrong_keys=None):
+def apply_batch_edits(items, answer, limit=5, wrong_keys=None, allowed_pairs=None):
     if not isinstance(answer, dict) or set(answer) != {"edits"}:
         raise ValueError("schema")
     edits = answer["edits"]
@@ -206,7 +207,8 @@ def apply_batch_edits(items, answer, limit=5, wrong_keys=None):
         raw = raws[idx]
         try:
             old, new, reason = normalize_edit(raw, {"old": edit["old"], "new": edit["new"],
-                                                    "reason": edit["reason"]}, wrong_keys)
+                                                    "reason": edit["reason"]}, wrong_keys,
+                                               allowed_pairs)
         except ValueError as error:
             rejected[idx].append({"old": str(edit["old"])[:80], "new": str(edit["new"])[:80],
                                   "why": str(error)})
@@ -252,7 +254,9 @@ def review_batch(items, cfg):
     if not isinstance(content, str):
         raise ValueError("invalid review content")
     wrong_keys = {k for k, v in cfg["aliases"].items() if k != v}
-    return apply_batch_edits(items, json.loads(content), wrong_keys=wrong_keys)
+    allowed_pairs = {(k, v) for k, v in cfg["aliases"].items() if k != v}
+    return apply_batch_edits(items, json.loads(content), wrong_keys=wrong_keys,
+                             allowed_pairs=allowed_pairs)
 
 
 def inside_repo(path):

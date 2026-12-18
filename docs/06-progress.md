@@ -21,7 +21,7 @@
 | ASR 与摘要 | 未验证（质量） | 2026-12-18 固定 FunASR 对照并部署 Qwen 双模型：Qwen3-ASR-1.7B-8bit 在 6 段自然录音 6/6 成功（旧版整文件 RTF 0.163）；5 段有真值朗读 Qwen 无 prompt CER 10.2–44.4%，远讲/多人中英优于 Nano/Para，Nano 背景噪声数字专名最好（12.8%），Para 摩擦最好（17.7%）；Qwen prompt 出现术语泄漏已默认关闭；无 prompt 别名纠错 6/6 正确；按块常开纠错 Qwen3.8 7/7 成功、4 条有效修正、数字格式改动被过滤；Qwen3.5-4B 因内存守卫不采用；人工试听与 Instruments 6GB 正式验收待完成 |
 | 部署与发布 | 仅有空工程 debug APK；无后端、远程入口、发布版本或恢复演练 | 双端空壳 APK 已安装到目标设备；无发布产物 |
 
-**结论：M0 工程准备已完成，M1 平台证伪已完成（2026-12-13）。M1.5 已固定 FunASR 对照与 Qwen 双模型链路（ADR-0006/0007）：6 段自然录音与 5 段有真值朗读完成对照；Qwen prompt 默认关闭、纠错默认按块常开（Qwen3.8 7/7 成功、4 条有效修正）；Qwen3.5-4B 因 5GB 守卫不采用。剩余：用户试听确认人耳可辨度与关键事实、Instruments 6GB 正式验收、第一轮 6 段自然录音批量常开复测；通过后再进入 M2a。**
+**结论：M0 工程准备已完成，M1 平台证伪已完成（2026-12-13）。M1.5 已固定 FunASR 对照与 Qwen 双模型链路（ADR-0006/0007）：6 段自然录音与 5 段有真值朗读完成对照；Qwen prompt 默认关闭、纠错默认按块常开（Qwen3.8 7/7 成功、4 条有效修正）；Qwen3.5-4B 因 5GB 守卫不采用；第一轮 6 段自然录音已完成默认 always 复测（2 条建议待人工核对）。剩余：用户试听确认人耳可辨度与关键事实、Instruments 6GB 正式验收；通过后再进入 M2a。**
 
 ## 2. 里程碑状态
 
@@ -86,8 +86,10 @@
 | 2026-12-18 | Qwen 双模型链路部署验证：私有 `qwen-v1` 安装 oMLX 0.8.5 双实例（ASR 18421 / LLM 18422，API Key 鉴权），固定 Silero VAD、Qwen3-ASR 与 Qwen3.8 权重并核验摘要；修复 SYSTEM 提示下纠错 JSON 被 Markdown 代码块包裹的问题；合成 smoke 与 6 段真实样本 A/B/C 矩阵 | 私有报告 `qwen-v1/validation-report.md`；合成 smoke 全链路与 review 替换通过；真实 18 次运行全部 exit 0、每次 3 条 decode_warnings、无 ASR/review 失败；平均端到端 RTF A/B/C 0.211/0.213/0.208；LLM footprint 2993–3124MB、ASR 2707MB、无 507/eviction、swap 未增长；提示词改变全部 6 段输出但效果有正有负；真实样本 review 仅单别名实验触发 1 次成功；未运行 Instruments，6GB 正式验收与门槛 C 质量结论仍待 |
 | 2026-12-18 | 第二轮人工朗读对照：导出 5 段手表 AAC 并按录制顺序映射工况 1–5（用户确认），完成 Qwen A/B/C 与 Nano/Paraformer 30/15 s 带真值 CER 比对 | 私有报告 `media/m1-5-round2/comparison.md`；Qwen 无 prompt CER 10.2%–44.4%，远讲/多人中英优于 Nano/Para；Nano 在背景噪声数字专名最好（12.8%），Para 在摩擦最好（17.7%）；Qwen 开启 prompt 出现术语泄漏（噪声样本 CER 1.05）与诱导替换（worker→blocker），当前不应开启；无 prompt 纠错 6 次建议全部正确并使 CER 下降；Nano 摩擦样本出现无关粗俗词插入；平均 RTF Qwen A/B/C 0.172/0.179/0.228、Nano 约 0.10、Para 约 0.05 |
 | 2026-12-18 | 常开纠错模式与 Qwen3.5-4B 对照：实现 `review_mode=always` 结构化 edits 与安全过滤，下载核验 Qwen3.5-4B-OptiQ-4bit，在合成固定稿+5 段朗读+中性句上对照 Qwen3.8 | 私有报告 `qwen-v1/always-comparison.md`；两模型均频繁提出数字/日期/缩写格式修改被守卫拒绝；Qwen3.8 采纳 4 条 edits、1/7 次 rc=2（JSONDecodeError），footprint 3.0–3.3GB；Qwen3.5 采纳 2 条、2/7 次 rc=2（超限/非法响应），footprint 4523MB 且更慢（review 最大 14.7s）；中性句无编辑；默认保持 `review_mode=aliases`，常开仅作受控试验；42 项测试通过 |
-| 2026-12-18 | 常开模式批量改进：每批最多 6 段/800 字符、max_tokens=512、few-shot 提示、无效/数字编辑丢弃并拒绝 glossary 错误键；重新对照 Qwen3.8 与 Qwen3.5-4B；默认切换为 `review_mode=always`（仅配 Qwen3.8） | Qwen3.8 7/7 rc=0，真实样本每批 review 1.35–3.01s，采纳 5 条 edits（4 条有效修正、1 条无收益大小写），拒绝 17 条（15 条数字格式、1 条 ambiguous、1 条 glossary 错误键）；合成首批冷加载批耗时 26.0s；CER 样本1 37.11→36.08%、样本3 22.78→21.52%、样本4 10.20→9.52%、样本5 44.44→42.74%，中性句无编辑；Qwen3.5-4B 5/7 因 5GB 守卫 prefill 限额失败、footprint 4523MB；44 项测试通过；`config/qwen-pilot.json` 与私有 `qwen-v1/pilot.json` 默认 `prompt=false`、`review_mode=always` |
-| 2026-12-18 | Qwen 链路独立 Linus审阅：基线 `96fd24c`→`ab13889`，修复提交 `bd3468e` 及非阻断文档/测试修订 | 独立 subagent 审阅：两项阻断（大小写不敏感仓库路径绕过、关键事实过滤边界文档不符）关闭后结论“通过”；44 项测试与 34 个 Markdown 检查通过；非阻断项（失败状态语义、批处理边界、废弃代码、权限/哈希、文档/登记）已处理；剩余 Instruments 6GB 正式验收、M1.5 人工试听与第一轮 6 段批量常开复测 |
+| 2026-12-18 | 常开模式批量改进：每批最多 6 段/800 字符、max_tokens=512、few-shot 提示、无效/数字编辑丢弃并拒绝 glossary 错误键；重新对照 Qwen3.8 与 Qwen3.5-4B；默认切换为 `review_mode=always`（仅配 Qwen3.8） | Qwen3.8 7/7 rc=0，真实样本每批 review 1.35–3.01s，采纳 5 条 edits（4 条有效修正、1 条无收益大小写），拒绝 17 条（15 条数字格式、1 条 ambiguous、1 条 glossary 错误键）；合成首批冷加载批耗时 26.0s；CER 样本1 37.11→36.08%、样本3 22.78→21.52%、样本4 10.20→9.52%、样本5 44.44→42.74%，中性句无编辑；Qwen3.5-4B 5/7 因 5GB 守卫 prefill 限额失败、footprint 4523MB；45 项测试通过；`config/qwen-pilot.json` 与私有 `qwen-v1/pilot.json` 默认 `prompt=false`、`review_mode=always` |
+| 2026-12-18 | Qwen 链路独立 Linus审阅：基线 `96fd24c`→`ab13889`，修复提交 `bd3468e` 及非阻断文档/测试修订 | 独立 subagent 审阅：两项阻断（大小写不敏感仓库路径绕过、关键事实过滤边界文档不符）关闭后结论“通过”；45 项测试与 34 个 Markdown 检查通过；非阻断项（失败状态语义、批处理边界、废弃代码、权限/哈希、文档/登记）已处理；第一轮 6 段批量常开复测已完成；剩余 Instruments 6GB 正式验收与 M1.5 人工试听 |
+| 2026-12-18 | 默认 always 配置第一轮 6 段自然录音复测与音频电平检查 | 6/6 rc=0，review_batches 全部 ok、无 review_failed；采纳 2 条 edits（其中 1 条可疑，无真值待人工核对），拒绝 old==new 2 条、numeric 2 条；RTF 0.181–0.306（首批冷加载约 7.3s）；1 个空段；两轮近削波样本占比 0.0000–0.0189%，未见大面积削波；人工试听与真值核对仍待 |
+| 2026-12-18 | 修复 always 模式精确 glossary 映射被数字守卫拒绝（如 `千问三ASR→Qwen3-ASR`）：精确错误→正确映射对放行，非映射数字/否定/时段编辑仍拒绝 | 45 项测试与 34 个 Markdown 检查通过；文档同步并清理真实转写片段；独立 Linus 审阅确认代码与测试无阻断，脱敏后待受影响范围复核 |
 
 ## 4. 当前待办：M1.5
 
@@ -97,7 +99,7 @@ M1 已于 2026-12-13 完成（门槛 A 通过；ADR-0002 Accepted；条件：And
 - 6 段自然手表录音（`~/WatchAgent-private/media/m1-5/`）完成 Nano/Paraformer 30 s/15 s 与 Qwen 链路对照；私有报告 `m1-5-20261218-01/comparison.md`、`-02/comparison-15s.md`、`omlx-eval-20261218-01/report.md`。
 - 5 段有真值朗读稿（`media/m1-5-round2/`，工况 1–5 经用户确认）完成 Qwen A/B/C 与 Nano/Paraformer 30/15 s 的 CER、关键词与 RTF 对照；私有报告 `media/m1-5-round2/comparison.md`。
 - Qwen 双模型链路在私有 `qwen-v1` 部署验证；默认 `config/qwen-pilot.json`：`prompt=false`、`review=true`、`review_mode=always`（仅配 Qwen3.8，ADR-0007）；Qwen3.5-4B 批量常开在 5GB 守卫下失败，不采用；报告 `qwen-v1/validation-report.md`、`qwen-v1/always-comparison.md`。
-- 剩余：用户试听确认人耳可辨度与关键事实（及实际工况偏差）；Instruments VM Tracker 6GB 正式验收（本机仅有 Command Line Tools）；第一轮 6 段自然录音未用批量常开重测。
+- 剩余：用户试听确认人耳可辨度与关键事实（及实际工况偏差）；Instruments VM Tracker 6GB 正式验收（本机仅有 Command Line Tools）；默认 always 已在第一轮 6 段自然录音复测（6/6 成功，2 条建议待人工核对）。
 
 下次继续：
 

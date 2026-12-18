@@ -325,6 +325,12 @@ class QwenPilotTest(unittest.TestCase):
         result = q.review_batch([(0, "", "势利路")], cfg)
         self.assertEqual(result[0][1], [])
         self.assertEqual(result[0][2][0]["why"], "glossary key")
+        cfg = {**CFG, "aliases": {"千问三ASR": "Qwen3-ASR"}}
+        post.return_value = {"choices": [{"finish_reason": "stop", "message": {
+            "content": '{"edits":[{"id":0,"old":"千问三ASR","new":"Qwen3-ASR","reason":"术语"}]}'}}]}
+        result = q.review_batch([(0, "", "用 千问三ASR 说明")], cfg)
+        self.assertEqual(result[0][0], "用 Qwen3-ASR 说明")
+        self.assertEqual(result[0][2], [])
 
     def test_apply_batch_edits_drops_unsafe_and_keeps_safe(self):
         items = [(0, "", "二零二六年用 SRA 说明"), (1, "", "正常文本"),
@@ -378,6 +384,33 @@ class QwenPilotTest(unittest.TestCase):
         ]})
         self.assertEqual(variants[0][1], [])
         self.assertEqual({item["why"] for item in variants[0][2]}, {"numeric change"})
+        exact = q.apply_batch_edits([(0, "", "用 千问三ASR 说明")], {"edits": [
+            {"id": 0, "old": "千问三ASR", "new": "Qwen3-ASR", "reason": "术语"}]},
+            allowed_pairs={("千问三ASR", "Qwen3-ASR")})
+        self.assertEqual(exact[0][0], "用 Qwen3-ASR 说明")
+        self.assertEqual(exact[0][2], [])
+
+    def test_glossary_exact_pairs_still_enforce_other_checks(self):
+        exact = q.apply_batch_edits([(0, "", "上午")], {"edits": [
+            {"id": 0, "old": "上午", "new": "下午", "reason": "时段"}]},
+            allowed_pairs={("上午", "下午")})
+        self.assertEqual(exact[0][0], "下午")
+        plain = q.apply_batch_edits([(0, "", "上午")], {"edits": [
+            {"id": 0, "old": "上午", "new": "下午", "reason": "时段"}]})
+        self.assertEqual(plain[0][1], [])
+        self.assertEqual(plain[0][2][0]["why"], "time change")
+        wrong = q.apply_batch_edits([(0, "", "势利路")], {"edits": [
+            {"id": 0, "old": "势利路", "new": "胜利路", "reason": "专名"}]},
+            wrong_keys={"胜利路"}, allowed_pairs={("势利路", "胜利路")})
+        self.assertEqual(wrong[0][2][0]["why"], "glossary key")
+        ambiguous = q.apply_batch_edits([(0, "", "SRA SRA")], {"edits": [
+            {"id": 0, "old": "SRA", "new": "SLA", "reason": "术语"}]},
+            allowed_pairs={("SRA", "SLA")})
+        self.assertEqual(ambiguous[0][2][0]["why"], "ambiguous")
+        empty = q.apply_batch_edits([(0, "", "SRA")], {"edits": [
+            {"id": 0, "old": "SRA", "new": "SLA", "reason": ""}]},
+            allowed_pairs={("SRA", "SLA")})
+        self.assertEqual(empty[0][2][0]["why"], "invalid edit")
 
     def test_run_always_reviews_batches_and_marks_skips(self):
         with TemporaryDirectory() as folder:
