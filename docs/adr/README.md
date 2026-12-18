@@ -9,5 +9,7 @@
 | [0003](0003-lightweight-backend.md) | iMac 使用 FastAPI + SQLite + 单 worker | Accepted |
 | [0004](0004-cloud-role.md) | 腾讯云只承担轻量加密入口 | Accepted |
 | [0005](0005-chunk-replica-model.md) | 音频副本使用不可变清单与每端状态 | Accepted |
+| [0006](0006-local-qwen.md) | 本地 Qwen 转写与选择性术语纠错 | Accepted（运行验收待完成） |
+| [0007](0007-qwen-always-review.md) | Qwen3.8 按块常开纠错（默认 always） | Accepted（用户确认切换，运行验收待完成） |
 
 新 ADR 至少包含：背景、决定、备选、理由、影响、验证和回滚。

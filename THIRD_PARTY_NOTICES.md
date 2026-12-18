@@ -1,6 +1,6 @@
 # 第三方项目与许可证登记
 
-状态：候选登记，更新于 2026-12-17；TalkToTheHand 候选 commit 已固定并保存许可证，已本地编译双端 debug APK（未 vendor/发布/真机验证）。M1.5 已固定 FunASR llama.cpp 运行时与 Nano/Paraformer/VAD GGUF 权重 revision、文件 SHA-256 与许可，见[模型固定记录](third_party/models.md)；尚未进入应用或生产链路。
+状态：候选登记，更新于 2026-12-18；TalkToTheHand 候选 commit 已固定并保存许可证，已本地编译双端 debug APK（未 vendor/发布/真机验证）。M1.5 已固定 FunASR llama.cpp 运行时与 Nano/Paraformer/VAD GGUF 权重 revision、文件 SHA-256 与许可，见[模型固定记录](third_party/models.md)；尚未进入应用或生产链路。
 
 | 项目 | 当前用途 | 代码许可 | 注意事项 |
 |---|---|---|---|
@@ -30,3 +30,17 @@
 2026-12-17 为 M1.5 同样本快测固定以下运行时与权重，均只存于本机 `~/WatchAgent-tools/`，未 vendor 或进入应用：FunASR llama.cpp 运行时 Release `v1.4.29`（macOS arm64，MIT），Fun-ASR-Nano GGUF（encoder f16 + Qwen3-0.6B decoder q8_0）、Paraformer GGUF（q8）和共用 FSMN-VAD GGUF（均 Apache-2.0）。来源、revision、文件大小、SHA-256 与许可全文见[模型固定记录](third_party/models.md)。其余候选权重仍未引入；引入时逐项记录来源、revision、许可全文与适用范围。
 
 FFmpeg、模型权重、字体、SDK 二进制和其他间接依赖在引入时追加。此表不是法律意见；未来分发或商用需重新审查。
+
+## Qwen 本地链路
+
+[部署清单](docs/runbooks/qwen-local.md)登记以下本机验证组件；权重与源码只在仓库外 `~/WatchAgent-private/qwen-v1/` 与 `~/WatchAgent-tools/`，不随仓库分发。此前 Nano / Paraformer 候选登记只适用于 M1.5 对照与回退。
+
+| 组件 | 来源、版本与摘要 | 许可与注意事项 |
+|---|---|---|
+| oMLX v0.8.5 | `jundot/omlx` tag `v0.8.5` commit `318f6c65e1ba74772233e67b0c0e1b094f5ba96c`；本机因 GitHub git 拉取失败改用同 commit 源码/tarball 安装，lock 在私有目录 | Apache-2.0；含 mlx-lm/mlx-embeddings/mlx-vlm/mlx-audio 固定 commit 依赖（源码保留在 `qwen-v1/src`） |
+| Silero VAD v6.3 | `snakers4/silero-vad` commit `63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01`，`silero_vad.onnx` SHA-256 `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31` | MIT |
+| Qwen3-ASR-1.7B-8bit | `mlx-community/Qwen3-ASR-1.7B-8bit` rev `a8379a2e2f9e313c9292cdf1af4055ab56d50d55`；`model.safetensors` SHA-256 `bf304b009cc7eca79283056f787b44c952d24ac22cec787b39732bba3c23c13c` | Apache-2.0（来源 `Qwen/Qwen3-ASR-1.7B` 同） |
+| Qwen3.8-4B-Distill-MLX-4bit | `RolanDorisTech/Qwen3.8-4B-Distill-MLX-4bit` rev `cf55f7bbf47c3bef9aa725ba6d5cfd274caa858c`；`model.safetensors` SHA-256 `e85e19d5f88637ac0d7ea779d425c4b2d734a222078440f30f72c78db67fddcb`，`tokenizer.json` `06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523` | 量化卡正文与来源 `empero-ai/Qwen3.8-4B-Distill` 声明 Apache-2.0，**量化仓未附独立 LICENSE 文件**；仅本机评估，分发前复核许可链 |
+| Qwen3.5-4B-OptiQ-4bit | `mlx-community/Qwen3.5-4B-OptiQ-4bit` rev `4d4b423e71999777417dd587f429c9ad06e15dc0`；`model.safetensors` `5d59fea455202270c0f7f71a1902516b06457df5600c3182e1ff9163c33287c1`，`optiq_vision.safetensors` `2f3a952d401ef2e5735c0b56a0b718e338224a0d7af717f80a9315c26bdd8577`，`optiq/mtp.safetensors` `a5b658f4145445564c3f7990fd7c3b551b8a2de990c0a743ddde05736e8ded30`，`tokenizer.json` `87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4` | Apache-2.0（上游 `Qwen/Qwen3.5-4B` 同）；仅下载用于对照，未进入默认链路 |
+| NumPy 2.2.6 / ONNX Runtime 1.23.2 | client venv（VAD 推理） | BSD-3-Clause / MIT |
+| FFmpeg 8.1（系统 Homebrew） | 解码与重采样，不 vendor | 构建选项与 GPL/LGPL 许可分发前复核 |

@@ -1,0 +1,16 @@
+{
+  "asr_port": 18421,
+  "llm_port": 18422,
+  "asr": "Qwen3-ASR-1.7B-8bit",
+  "llm": "Qwen3.8-4B-Distill-MLX-4bit",
+  "asr_revision": "a8379a2e2f9e313c9292cdf1af4055ab56d50d55",
+  "llm_revision": "cf55f7bbf47c3bef9aa725ba6d5cfd274caa858c",
+  "threshold": 0.5,
+  "pause_ms": 480,
+  "pad_ms": 240,
+  "max_seconds": 24,
+  "prompt": false,
+  "review": true,
+  "review_mode": "always",
+  "aliases": {"欧姆LX": "oMLX", "Fast API": "FastAPI", "千问三ASR": "Qwen3-ASR"}
+}

@@ -47,11 +47,11 @@
 
 入库 → 解码检查 → VAD 与时间偏移映射 → ASR、匿名分离 → 原始时间轴合并 → 内容会话 → 会话摘要、任务候选 → 日报与索引。ASR、分离及后续声纹串行加载，释放模型，及时清工作 PCM；每次只处理一个 10–15 分钟 chunk，初始 `batch=1`、4 线程，不把全天音频一次性解码到内存。
 
-ASR 主候选 A 为 **Fun-ASR-Nano-2512 GGUF（F16 encoder + Q8_0 decoder）+ FSMN-VAD**，使用 FunASR 官方 macOS arm64 llama.cpp/GGUF CPU 运行时；B 为 **Paraformer-zh GGUF + FSMN-VAD**，需要标点时另接 CT-Punc。两者都是候选，M3b 前不指定生产默认。whisper.cpp 只做跨体系公共样本对照。两种 GGUF 路线先统一使用 VAD 段级证据；若确需 Paraformer 的字级时间戳，另验证支持该输出的 FunASR 路径，不把模型能力当作当前 GGUF 接口能力。
+采用 [ADR-0006](adr/0006-local-qwen.md) 的 Qwen 双模型方案与 [ADR-0007](adr/0007-qwen-always-review.md) 的默认按块常开纠错。Silero VAD 生成采样点范围，Qwen3-ASR 原音识别（prompt 关闭），Qwen3.8 蒸馏模型按块审核并给出结构化修正建议；建议稿单独存储并保留原文、词库和模型版本，数字/关键事实改动被过滤，不自动覆盖 raw。Nano 与 Paraformer 保留 M1.5 对照和回退用途。
 
 匿名分离使用 **sherpa-onnx + pyannote segmentation-3.0 FP32 + ERes2NetV2 ONNX**。同一 ERes2NetV2 embedding 后续服务开放集声纹匹配，避免维护两套向量；聚类标签仍只在当前 chunk 内有效。ASR 文本段与 speaker turn 按原始时间轴的最大重叠映射；重叠不足、多人冲突或短插话保留 `unknown/multi`，不得强行实名。
 
-Nano 没有已验证的原生词级时间戳，证据先保存 VAD 段级起止及原始媒体偏移，不伪造词级精度。VAD 单段上限初始 30 秒；重复生成、空音频幻觉或长段退化时对照 15 秒并记录结果。若段级证据不足、吞吐不达标或 Nano 稳定性失败，回退 Paraformer；重叠或 DER 成为已测瓶颈再评估 pyannote community-1，只有确需更细对齐时才评估 WhisperX。
+时间证据以 VAD 区间和原媒体偏移为准，不推断词级时间。切段与失败降级见[部署手册](runbooks/qwen-local.md)。重叠或 DER 成为已测瓶颈再评估 pyannote community-1。
 
 job_run 保存输入 hash、依赖版本、阶段、尝试次数、领取时间、运行标识和错误。重启后回收失去所有者的运行，已提交阶段按输入与配置版本复用。有效结果和阶段完成状态事务提交；旧运行不得覆盖新运行。空语音是有原因的有效结果，解码失败另记。重试耗尽转人工重试队列，其余段继续。外部调用可能已计费但本地尚未提交，保留可用请求标识和费用状态；内部有效版本去重。
 

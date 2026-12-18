@@ -2,7 +2,7 @@
 
 个人语音记录与回顾工具：三星 Galaxy Watch7 录音，经小米手机传到 iMac，完成转写、说话人区分、人物确认、日报和待办，再在手机与手表上展示。
 
-当前处于 **M1.5 第一批真实拾音**：M1 平台证伪已完成（门槛 A 通过，ADR-0002 Accepted，条件为 Android 16 重启后一次可见交互）。本仓库的 Wear 和 Mobile 仍是最小工程，采集实验使用[固定上游及补丁](third_party/TalkToTheHand.md)。M1.5 同样本双引擎 ASR 快测的运行时、固定权重与运行脚本已就绪，等待授权的真实手表音频。实测数据与下一步见[开发进展](docs/06-progress.md)。
+当前处于 **M1.5 第一批真实拾音**。M1 门槛 A 已通过，Android 16 重启后需一次可见交互。Wear 和 Mobile 仍是最小工程，采集使用[固定上游及补丁](third_party/TalkToTheHand.md)。已完成 6 段自然录音和 5 段有真值朗读对照；[本地 Qwen 双模型方案](docs/runbooks/qwen-local.md)已部署，默认 `prompt=false`、按块常开纠错（[ADR-0007](docs/adr/0007-qwen-always-review.md)），Instruments 与 M1.5 人耳试听待完成。见[开发进展](docs/06-progress.md)。
 
 默认本地开发。仅在大功能验收通过或用户明确要求同步时推送。首次克隆请按[开发指南](docs/07-development-guide.md#4-分支提交与-pr)安装本地推送钩子。
 
@@ -43,8 +43,8 @@ Android 空工程构建（需 JDK 21 与 Android SDK 35）：
 | 手表与手机采集 | `romntica/TalkToTheHand`，固定版本二开 | MIT、Kotlin、Wear + Mobile、AAC 分段与 ChannelClient；先验证国行 Watch7 与小米的 Data Layer |
 | 完整功能参考 | `PaulCoffe/watch-ai-recorder` | MIT；参考 SHA-256、ACK、FastAPI 和页面，不采用手机第二路录音 |
 | 长录与表盘参考 | `etticat/clawhark` | MIT；作者主要测试 Pixel Watch 3，不能据此承诺 Watch7 续航 |
-| ASR 主候选 | Fun-ASR-Nano-2512 GGUF + FSMN-VAD | 中文夹英文与远场候选；官方 macOS arm64 原生运行时；先用 VAD 段级证据，M1 长时性能待测 |
-| ASR 降级/对照 | Paraformer-zh GGUF + FSMN-VAD，必要时另接 CT-Punc | 非自回归、热词路线成熟；用于速度与稳定性对照；字级时间戳需另验对应 FunASR 路径 |
+| ASR | Silero VAD + Qwen3-ASR-1.7B-8bit | 原音识别，VAD 段级证据 |
+| 术语纠错 | Qwen3.8-4B-Distill-MLX-4bit | 按块常开建议稿（默认 always）；数字/关键事实不自动改，纠错进程须低于 6 GB |
 | 匿名分离与声纹 | sherpa-onnx + pyannote segmentation-3.0 + ERes2NetV2 | 同一 embedding 服务 chunk 内聚类与开放集匹配；阈值和 DER 必须实测 |
 | 跨体系 ASR 对照 | whisper.cpp 多语模型 | 只跑公共/少量代表样本，不作中文主引擎或完整压力测试的默认一臂 |
 | 产品模型参考 | `BasedHardware/omi` | 人物、日报、任务设计可借鉴；整仓后端依赖过重，不直接搬迁 |
@@ -73,7 +73,7 @@ Android 空工程构建（需 JDK 21 与 Android SDK 35）：
 1. 在同一台国行 Watch7 与小米17 Ultra 上完成 Data Layer 双向小文件传输。
 2. 从可见的手表页面主动启动 microphone 前台服务，回表盘、熄屏后录音仍继续，系统录音状态可见。
 3. 完成一次跨分段的 30–45 分钟测试，覆盖蓝牙中断、手机冷杀和手表重启；任何缺口都必须可见，不能静默丢音。
-4. 用第一段真实手表音频做 Nano 与 Paraformer 的小样本快测（M1.5），再在 M3b 用相同分离管线和完整指标锁定默认引擎；whisper.cpp 只作跨体系参照。
+4. 完成 M1.5 真实样本试听和既有对照，M3b 验收 Qwen 双模型的质量、内存和处理窗口。
 
 第 1–3 项属于 M1/M2a，第 4 项属于 M1.5/M3b；对应门槛未通过前，不进入后续实时人物回顾、自动提醒或复杂长期记忆。
 

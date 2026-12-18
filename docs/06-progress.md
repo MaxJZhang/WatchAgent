@@ -1,22 +1,24 @@
 # Watch Agent 开发进展
 
-更新日期：2026-12-17 · 当前阶段：**M1.5 第一批真实拾音，进行中** · 规范基线：v0.3
+更新日期：2026-12-18 · 当前阶段：**M1.5 第一批真实拾音，进行中** · 规范基线：v0.3
 
 > 本页是项目状态的唯一日常总账。[执行清单](04-execution-plan.md)定义完整阶段计划，本页只记录实际完成、当前可执行任务、阻塞和下一步。没有证据的项目不标完成，不填写没有依据的百分比。
 
 ## 1. 当前快照
 
+2026-12-18 用户已确定 [Qwen 双模型选型](adr/0006-local-qwen.md) 并按 [ADR-0007](adr/0007-qwen-always-review.md) 默认启用 Qwen3.8 按块常开纠错。[部署手册和单块验证脚本](runbooks/qwen-local.md)已提供，私有 `qwen-v1` 完成 oMLX 0.8.5 双实例部署与合成固定稿/5 段有真值朗读/6 段自然录音对照：Qwen3-ASR prompt 默认关闭；纠错默认 `always` 批量模式（Qwen3.8 7/7 成功、真实样本每批约 1.4–3.0s、4 条有效修正无误改）；Qwen3.5-4B 因 5GB 守卫 prefill 失败不采用。纠错进程峰值 footprint 约 3.3 GB（替代采样）；本机无 Xcode/Instruments，VM Tracker 正式 6GB 验收与 M1.5 人耳试听仍待完成。
+
 | 维度 | 实际状态 | 证据或缺口 |
 |---|---|---|
 | 产品与范围 | v0.3 已形成 | [需求基线](00-requirements-baseline.md)、[PRD](01-prd.md) |
 | 系统与数据契约 | v0.3 已形成，尚未由实现验证 | [架构](02-architecture.md)、[ADR](adr/README.md) |
-| 开源选型 | TalkToTheHand 候选 commit 已固定并保存 MIT 全文；双端 debug APK 已本地编译、安装并完成短录音 Data Layer 冒烟；A3 配置复测已跑通 2 MB 分段、应用打开恢复与 ACK 删除，但蓝牙断连静默丢音、重启启动依赖电池白名单；2026-12-13 加固候选 `c20f7cf` 的 A3H 传输/重启失败；修复 `aa516a6` 后 A3H2 核心场景通过：7/7 文件到达手机、恢复尾段 31.96 s、重启后可见启动继续录音；纯后台自动开录受 Android 16 限制；ASR/分离/声纹候选已修订，未引入模型权重或锁定默认引擎 | [固定记录](../third_party/TalkToTheHand.md)、[调研](research/01-open-source-landscape.md)、[第三方登记](../THIRD_PARTY_NOTICES.md) |
+| 开源选型 | TalkToTheHand 候选 commit 已固定并保存 MIT 全文；双端 debug APK 已本地编译、安装并完成短录音 Data Layer 冒烟；A3 配置复测已跑通 2 MB 分段、应用打开恢复与 ACK 删除，但蓝牙断连静默丢音、重启启动依赖电池白名单；2026-12-13 加固候选 `c20f7cf` 的 A3H 传输/重启失败；修复 `aa516a6` 后 A3H2 核心场景通过：7/7 文件到达手机、恢复尾段 31.96 s、重启后可见启动继续录音；纯后台自动开录受 Android 16 限制；ASR/分离/声纹候选已修订，生产验收待完成，后续选型见 ADR-0006 | [固定记录](../third_party/TalkToTheHand.md)、[调研](research/01-open-source-landscape.md)、[第三方登记](../THIRD_PARTY_NOTICES.md) |
 | 开发环境 | 手表、手机、iMac 与配对事实已登记；受控根目录在本机 `.env` | [开发指南环境表](07-development-guide.md#2-当前环境与待补信息)；磁盘实测 494.4 GB，与需求基线 1 TB 不一致 |
 | 测试材料 | 合成固定稿、35 分钟合成音频、故障记录表和重装/恢复清单已准备；M0-05 重装演练已通过 | [固定稿](../tests/fixtures/synthetic-script.txt)、[故障模板](benchmark/fault-record.md)、[重装清单](runbooks/reinstall-recovery.md)；音频仅在本机 `test-media/generated/` |
 | 工程底座 | Git、最小 Wear/Mobile 空工程与 CI 已建立 | [忽略规则](../.gitignore)、[CI 工作流](../.github/workflows/ci.yml)、[构建说明](07-development-guide.md#android-最小空工程)；双端 debug APK 已构建并安装到目标设备启动；仍无产品功能；`cff4369` 的 android job 曾因 `setup-android@v3` 失败，v4 修复后 [CI run 47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 通过 |
 | 自动化质量 | 文档与工具检查已建立，双端空工程此前构建通过 | 文档检查器审阅（2026-12-02）通过；嵌套 checkout 误扫修复经[独立审阅](reviews/02-doc-checker-review.md)通过；M0-04 代码修复复审通过，真机安装/启动/首屏证据见[03](reviews/03-m0-04-shell-review.md)；CI 的 verify 与 android 在功能分支推送运行 [47114065021](https://github.com/MaxJZhang/WatchAgent/actions/runs/47114065021) 及 main 合并运行 [47115348934](https://github.com/MaxJZhang/WatchAgent/actions/runs/47115348934) 均通过；无应用自动化测试 |
 | 真机能力 | 空工程与原版双端安装已验证；A3 首轮尾段已找回（2,429,255 B/594.40 s，SHA `a413f5a5…`），应用打开可恢复 `_temp`→`_recovered` 并重传、ACK 后删除；A3 配置复测收到 2 个完整 2 MB 段（568 s/510 s）；首段墙钟/解码差约 52 s，上游 VAD 丢静音且无缺口记录；未加电池白名单时手表重启不恢复/不重传，加白名单后恢复与重传生效（0 B 文件也被传输）但未自动开录；补丁版 A3P-20261205-01：3 个 511 s 段（解码差 +2.5~+6.1 s）、重启尾段 32.02 s 恢复重传；BootRecovery 自动创建会话但 PAUSED，RESUME 后继续；2026-12-13 A3H 传输 0 段、重启后 FGS 受限；修复后 A3H2 核心场景通过：7/7 文件到达（3 段 + 恢复尾段 31.96 s + 重启后 3 段），蓝牙断连/手机冷杀/手表重启无静默丢段，重启后需一次可见启动（Android 16 限制）；删除时机、手机→手表配置命令、传输故障注入（杀手机/慢传输/重试/0 B）通过；M1 门槛 A 通过 | 纯后台自动开录受 OS 限制（用户已接受）；Mac↔手表无线直连不稳定，测试用手机热点/中继 |
-| ASR 与摘要 | 未验证 | 日报样例与质量结论仍缺；2026-12-17 固定 M1.5 运行时与权重并完成合成工具冒烟；2026-12-18 对 6 段授权真实手表录音（438.40 s）完成双引擎 30 s 与 15 s VAD 上限对照：全部退出 0、无空转写、0 swaps；15 s 下 Nano 合计 50.600 s（RTF 0.115）、Paraformer 27.671 s（RTF 0.063）；发现 Nano 30 s 长段退化（首段 22→148 字）与日语插入，Paraformer 同音错字较多；另评估 oMLX 方案：Qwen3-ASR-1.7B-8bit 同样本全部成功（RTF 0.163，oMLX 报告实际加载 2.36GB），转写较连贯（待试听确认）但无 VAD 分段、0.4.0 忽略 prompt；DeepFilterNet 升采样降噪使现有引擎多数样本退化；Qwen3.5-9B 纠错收益有限且内存吃紧；未采用，待用户试听与决策 |
+| ASR 与摘要 | 未验证（质量） | 2026-12-18 固定 FunASR 对照并部署 Qwen 双模型：Qwen3-ASR-1.7B-8bit 在 6 段自然录音 6/6 成功（旧版整文件 RTF 0.163）；5 段有真值朗读 Qwen 无 prompt CER 10.2–44.4%，远讲/多人中英优于 Nano/Para，Nano 背景噪声数字专名最好（12.8%），Para 摩擦最好（17.7%）；Qwen prompt 出现术语泄漏已默认关闭；无 prompt 别名纠错 6/6 正确；按块常开纠错 Qwen3.8 7/7 成功、4 条有效修正、数字格式改动被过滤；Qwen3.5-4B 因内存守卫不采用；人工试听与 Instruments 6GB 正式验收待完成 |
 | 部署与发布 | 仅有空工程 debug APK；无后端、远程入口、发布版本或恢复演练 | 双端空壳 APK 已安装到目标设备；无发布产物 |
 
 **结论：M0 工程准备已完成，M1 平台证伪已完成（2026-12-13）。2026-12-05 的原版与补丁版 A3 复测完成主要取证；2026-12-13 加固候选 `c20f7cf` 的 A3H 传输/重启失败，修复 `aa516a6` 后 A3H2 核心场景通过（7/7 文件、恢复尾段 31.96 s、重启后可见启动继续）；删除时机、手机→手表配置命令、传输故障注入均通过；ADR-0002 Accepted（条件：Android 16 重启后一次可见交互，用户已接受）。M1.5 的同样本双引擎运行器、固定运行时与权重已于 2026-12-17 就绪并通过合成音频工具冒烟；2026-12-18 已对 6 段授权真实手表录音完成 30 s 与 15 s VAD 上限双引擎对照，等待用户试听确认人耳可辨度与关键事实。**
@@ -29,7 +31,7 @@
 |---|---|---|---|
 | M0 基线与工程准备 | 已完成 | 需求、架构、计划和文档协作规则已写；Git、忽略规则、环境模板与 CI 工作流已建立并通过首次 CI 运行；TalkToTheHand 候选 commit 与许可已固定；目标设备与 iMac 环境事实已登记；合成固定稿/音频、故障记录与重装清单已准备；双端空工程与同签名 APK 已构建并完成真机安装/启动/首屏验收（手表经临时手机中继）；M0-05 全新克隆、clean 构建与双端卸载-重装-启动-首屏通过；M0-04 代码修复复审通过；双端依赖清单已登记；CI 的 setup-android 弃用问题已修复并通过推送与 main 合并运行 | 已满足；发布签名与离线备份按审阅结论延后至分发前 |
 | M1 平台证伪 | 已完成 | 固定 commit `920b1f1` 双端已安装；短录音 Data Layer 冒烟通过；A3 首轮尾段已在手表找回（594.40 s）并经应用打开重传成功；配置 2 MB + Auto Start 后 A3-20261205-01 收到 2 个完整段（515.73 s/514.89 s），重启尾段 488.35 s 经打开应用恢复并 SHA 一致；首段墙钟/解码差约 52 s，上游 VAD 丢静音且无缺口记录；未加白名单重启无恢复，加白名单后重启恢复/重传生效（0 B 文件也被传）但 Activity 桥未自动开录；补丁 `4eeecc8` 已安装并完成 A3P-20261205-01：3 个 511 s 段，时间轴差降至 +2.5~+6.1 s，重启尾段 32.02 s 恢复重传；BootRecovery 自动创建会话但 PAUSED，RESUME 后继续；重启后首段待观察；加固候选 `c20f7cf` 的 A3H 失败；修复 `aa516a6` 后 A3H2 核心场景通过（7/7 文件、恢复尾段 31.96 s、重启后可见启动继续）；删除时机、手机→手表配置命令、传输故障注入均通过；ADR-0002 Accepted（条件：重启后一次可见交互） | 已满足；下一阶段 M1.5 |
-| M1.5 第一批真实拾音 | 进行中 | 样本与 Nano/Paraformer 快测方法已定义；2026-12-17 固定运行时 v1.4.29 与 Nano（encoder f16 + decoder q8_0）/Paraformer（q8）/FSMN-VAD 权重并完成合成工具冒烟；2026-12-18 导出并运行 6 段授权真实手表录音（438.40 s），完成 30 s 与 15 s VAD 上限双引擎对照（运行器新增 `--vad-maxseg-ms`），全部成功；尚未完成用户试听与人耳可辨度/错例确认 | 人耳可辨度及两种 ASR 同样本快测 |
+| M1.5 第一批真实拾音 | 进行中 | 样本与快测方法已定义；2026-12-17 固定 FunASR 对照运行时/权重并完成合成冒烟；2026-12-18 完成 Qwen 双模型部署与验证：6 段自然录音 + 5 段有真值朗读（工况 1–5，用户确认）对照 Qwen/Nano/Paraformer；Qwen prompt 默认关闭，按块常开纠错默认 always（ADR-0007）；尚缺用户试听确认人耳可辨度与关键事实、Instruments 6GB 正式验收 | 人耳可辨度及同样本快测确认 |
 | M2a 可恢复的本地入库 | 未开始 | 清单、副本、回执与删除契约已设计 | Benchmark B、故障注入及恢复报告 |
 | M2b 远程入口 | 未开始 | 云职责已限定 | 独立安全、撤销、断链和恢复补试验收 |
 | M3a 单段转写 | 未开始 | 管线与失败语义已设计 | 单段证据可定位、幂等重跑、失败不阻塞后续段 |
@@ -81,41 +83,26 @@
 | 2026-12-17 | M1.5 准备：固定 FunASR llama.cpp 运行时 v1.4.29 与三组 GGUF 权重的 revision、SHA-256 与 MIT/Apache-2.0 许可；新增同样本双引擎运行器 `scripts/m1_5_asr_run.py` 与 6 项测试；合成音频工具冒烟；独立 Linus审阅复审通过 | 运行时归档与发布 `SHA256SUMS` 一致；四个权重逐文件 SHA-256 与 HuggingFace API LFS `oid` 一致；20 项本地测试与 31 个 Markdown 检查通过；私有 evidence `m1-5-smoke-20261217-01` 对合成 219.07 s AAC 两引擎均退出 0：Nano 33.407 s/峰值 RSS 2,115.6 MiB/0 swaps，Paraformer 17.052 s/383.6 MiB/0 swaps；仅工具冒烟，无真实样本或质量结论；审阅基线 `4a43520`→`1b2ef04`，初审 3 项阻断（仓库路径大小写/符号链接保护、验证状态超前、解码与同样本 WAV 契约测试）修复关闭后通过 |
 | 2026-12-18 | M1.5 真实样本运行：经手机中继从手表导出 6 段授权真实录音到受控 `media/m1-5/`，运行器新增 `--vad-maxseg-ms` 并对双引擎执行 30 s 与 15 s VAD 上限对照 | 6 个 AAC 本地与手表 SHA-256 一致、均可解码；私有 evidence `m1-5-20261218-01`（30 s，旧版运行器未记录 `vad_maxseg_ms`，未传参数使用运行时默认 30 s）与 `-02`（15 s，`vad_maxseg_ms=15000`）：各 12 次引擎运行退出 0、无空转写、0 swaps；15 s 下 Nano 合计 50.600 s/RTF 0.115/峰值 RSS 约 2.0 GiB，Paraformer 27.671 s/RTF 0.063/约 0.26–0.30 GiB；首段 Nano 22→148 字；对照报告 `comparison.md`、`comparison-15s.md`；无人工试听基准，质量结论待定 |
 | 2026-12-18 | 评估“全 oMLX”方案：核查本机 oMLX 0.4.0/brew 0.3.8、上游 prompt 支持、模型许可与内存守卫；下载固定 Qwen3-ASR-1.7B-8bit（2.3G）与 DeepFilterNet-mlx（24M，补根 config 才被 0.4.0 识别）；对 6 段真实样本试跑 Qwen3-ASR、DeepFilterNet 与 Qwen3.5-9B 纠错 | 私有 evidence `omlx-eval-20261218-01/report.md`；Qwen3-ASR 6/6 成功、RTF 0.163、每文件仅 1 个整段无 VAD 时间戳、带 prompt 输出与不带完全相同；DeepFilterNet 需 16k→48k 升采样（直接 16k 返回 500），A/B 中 4/6 样本至少一个现有引擎明显退化并出现重复/外语插入；Qwen3.5-9B 在 balanced 守卫被 507 拒绝，aggressive 下两样本纠错各约 27 s、收益有限；Whisper Large-v3 未下载未测；结论：不整体采用，待用户决定是否将 Qwen3-ASR 列为第三候选，未改默认链路 |
+| 2026-12-18 | Qwen 双模型链路部署验证：私有 `qwen-v1` 安装 oMLX 0.8.5 双实例（ASR 18421 / LLM 18422，API Key 鉴权），固定 Silero VAD、Qwen3-ASR 与 Qwen3.8 权重并核验摘要；修复 SYSTEM 提示下纠错 JSON 被 Markdown 代码块包裹的问题；合成 smoke 与 6 段真实样本 A/B/C 矩阵 | 私有报告 `qwen-v1/validation-report.md`；合成 smoke 全链路与 review 替换通过；真实 18 次运行全部 exit 0、每次 3 条 decode_warnings、无 ASR/review 失败；平均端到端 RTF A/B/C 0.211/0.213/0.208；LLM footprint 2993–3124MB、ASR 2707MB、无 507/eviction、swap 未增长；提示词改变全部 6 段输出但效果有正有负；真实样本 review 仅单别名实验触发 1 次成功；未运行 Instruments，6GB 正式验收与门槛 C 质量结论仍待 |
+| 2026-12-18 | 第二轮人工朗读对照：导出 5 段手表 AAC 并按录制顺序映射工况 1–5（用户确认），完成 Qwen A/B/C 与 Nano/Paraformer 30/15 s 带真值 CER 比对 | 私有报告 `media/m1-5-round2/comparison.md`；Qwen 无 prompt 平均 CER 10.2%–44.4%，远讲/多人中英优于 Nano/Para；Nano 在背景噪声数字专名最好（12.8%），Para 在摩擦最好（17.7%）；Qwen 开启 prompt 出现术语泄漏（噪声样本 CER 1.05）与诱导替换（worker→blocker），当前不应开启；无 prompt 纠错 6 次建议全部正确并使 CER 下降；Nano 摩擦样本出现无关粗俗词插入；平均 RTF Qwen A/B/C 0.172/0.179/0.228、Nano 约 0.10、Para 约 0.05 |
+| 2026-12-18 | 常开纠错模式与 Qwen3.5-4B 对照：实现 `review_mode=always` 结构化 edits 与安全过滤，下载核验 Qwen3.5-4B-OptiQ-4bit，在合成固定稿+5 段朗读+中性句上对照 Qwen3.8 | 私有报告 `qwen-v1/always-comparison.md`；两模型均频繁提出数字/日期/缩写格式修改被守卫拒绝；Qwen3.8 采纳 4 条 edits、1/7 次 rc=2（JSONDecodeError），footprint 3.0–3.3GB；Qwen3.5 采纳 2 条、2/7 次 rc=2（超限/非法响应），footprint 4523MB 且更慢（review 最大 14.7s）；中性句无编辑；默认保持 `review_mode=aliases`，常开仅作受控试验；42 项测试通过 |
+| 2026-12-18 | 常开模式批量改进：每批最多 6 段/800 字符、max_tokens=512、few-shot 提示、无效/数字编辑丢弃并拒绝 glossary 错误键；重新对照 Qwen3.8 与 Qwen3.5-4B；默认切换为 `review_mode=always`（仅配 Qwen3.8） | Qwen3.8 7/7 rc=0，真实样本每批 review 1.35–3.01s，采纳 5 条 edits（4 条有效修正、1 条无收益大小写），拒绝 16 条数字格式与 1 条 glossary 错误键；CER 样本1 37.11→36.08%、样本3 22.78→21.52%、样本4 10.20→9.52%、样本5 44.44→42.74%，中性句无编辑；Qwen3.5-4B 5/7 因 5GB 守卫 prefill 限额失败、footprint 4523MB；43 项测试通过；`config/qwen-pilot.json` 与私有 `qwen-v1/pilot.json` 默认 `prompt=false`、`review_mode=always` |
 
 ## 4. 当前待办：M1.5
 
-M1 已于 2026-12-13 完成（门槛 A 通过；条件：Android 16 重启后一次可见交互，用户已接受；ADR-0002 Accepted）。以下保留 M1 收尾证据，下一阶段为 M1.5。M0 已完成。M1 的目标是用已固定的原版 TalkToTheHand 在目标设备上验证平台风险：
+M1 已于 2026-12-13 完成（门槛 A 通过；ADR-0002 Accepted；条件：Android 16 重启后一次可见交互，用户已接受；历史证据见第 3 节）。
 
-1. 安装原版双端 APK，记录节点发现、蓝牙双向传输、可见启动、熄屏、真实分段条件和上游删除时机。
-2. 用合成固定稿做 30–45 分钟故障注入，覆盖蓝牙断连、手机冷杀、手表重启和未封装尾段；原版与配置复测的结果分开记录。
-3. 通过依据见 [Benchmark A](03-benchmark.md)；Data Layer 不可用时暂停后续链路并另立传输 ADR，ADR-0002 据实完成取舍。
-
-2026-12-17 M1.5 准备完成：新增 [scripts/m1_5_asr_run.py](../scripts/m1_5_asr_run.py)，把每个输入解码为 16 kHz 单声道 WAV 后依次运行 Nano（encoder f16 + decoder q8_0 + FSMN-VAD）与 Paraformer（q8 + FSMN-VAD），记录墙钟耗时、峰值 RSS、swaps 与失败；输出含转写，脚本只允许写入仓库外的受控目录。运行时、权重 revision/SHA-256/许可与线程条件见[第三方模型记录](../third_party/models.md)，操作与验证命令见[开发指南](07-development-guide.md)。合成音频工具冒烟（私有 evidence `m1-5-smoke-20261217-01`，输入 `test-media` 合成 219.07 s AAC）：Nano 33.407 s、峰值 RSS 2,115.6 MiB、0 swaps；Paraformer 17.052 s、383.6 MiB、0 swaps；两者退出 0 且转写非空。Nano stderr 显示 Metal 库初始化约 10.1 s，但所有层分配到 CPU、Metal 计算缓冲为 0。此结果只证明工具链路可用，不是真实样本或质量结论。
-
-2026-12-18 真实样本：用户提供 6 段手表录音，经手机中继导出到 `~/WatchAgent-private/media/m1-5/` 并逐文件校验 SHA-256；运行器新增 `--vad-maxseg-ms`（7 项测试通过），双引擎 30 s 与 15 s VAD 上限均已运行，完整原文与逐段观察在私有 evidence `m1-5-20261218-01/comparison.md` 与 `m1-5-20261218-02/comparison-15s.md`。观察（脱敏汇总，具体原文与片段只在私有报告）：Nano 首段在 30 s 段上严重欠转写（22 字），15 s 上限恢复为 148 字；个别段出现非中文插入；Paraformer 同音错字与语句破碎较多；金额与日期存在一致与分歧，均待用户试听确认。M1.5 退出仍需用户人耳可辨度与关键事实核对。
-
-2026-12-18 oMLX 方案评估（私有报告 `omlx-eval-20261218-01/report.md`）：本机桌面 oMLX 0.4.0 与 brew 0.3.8 并存；0.4.0 支持 `/v1/audio/transcriptions`、`/v1/audio/process`，但转写接口不接收 `prompt`（源码核对且带 prompt 输出完全一致；上游 main 已支持，最新 release 0.8.6rc2），需固定新版本才能测动态词库。实测 Qwen3-ASR-1.7B-8bit 在 6 段真实样本 6/6 成功，RTF 0.163，oMLX 报告实际加载 2.36GB，转写较连贯、同音错字较少（待用户试听确认），但仍有个别专名/缩写/数字错误，且只返回每文件一个整段（0–时长）无 VAD 段级时间戳。DeepFilterNet-mlx 需手工补根 config 才被 0.4.0 识别，且必须 48kHz 输入；把 16k 手表音频升采样后降噪，A/B 显示 4/6 样本至少一个现有引擎明显退化并出现重复循环或外语插入，未证明收益。Qwen3.5-9B-OptiQ-4bit 在 balanced 内存守卫下被 507 拒绝，aggressive 下两样本纠错各约 27 s、只改少量词且未修正关键专名/缩写错误。Whisper Large-v3 未下载未测。结论：暂不整体采用“全 oMLX”方案，不改现有 M1.5 链路；待用户决定是否把 Qwen3-ASR 作为第三候选继续验证（需先解决 VAD/时间戳证据、prompt 版本固定、长音频与内存实测）。本机 `~/.omlx/models/` 新增 Qwen3-ASR-1.7B-8bit（2.3G）与 DeepFilterNet-mlx（24M，含手工根 config），未改应用配置或推送。
-
-当前进展（2026-12-05）：原版 A3-20261205-01 与补丁版 A3P-20261205-01 均已完成主要取证。补丁版 3 个 511 s 段的时间轴差为 +2.5~+6.1 s（原版首段为 −52 s），重启尾段 32.02 s 恢复重传；BootRecovery 自动创建会话但 PAUSED，用户 RESUME 后继续。当日用户曾要求暂停开发并同步 GitHub，该指令仅适用当次交接；重启后首段、长录与删除时机留待下次。
-
-2026-12-13 对本机上游 `4eeecc8` 与仓库补丁做静态审查，以下均为代码风险，尚未在真机复现。保留已测[补丁](../third_party/patches/m1-capture-reliability.patch)作基线；候选版本 `c20f7cf` 已按下列风险修改、通过双端构建并完成五轮独立审查（阻断项：“活跃录音文件被恢复后 ACK 删除”已修复并复审；其余为启动广播、进程冻结、引擎异常停止的恢复边界），并已于 2026-12-13 完成 A3H-20261213-01 真机复测；传输与重启自动开录两项新问题见下。
-
-2026-12-13 候选补丁实现：手机接收端写入私有目录临时文件，`fsync` 后改名并再 `fsync` 目录，按 channel path 的期望字节数校验，两个流都成功关闭后才 ACK；手表随 channel path 发送期望长度并在复制后校验，阻塞复制超时由独立看门狗关闭 channel；0 B 文件在恢复与周期检查中只保留跳过；永久焦点丢失每 5 s 重试，获得焦点后自动 RESUME；会话锁记录心跳与 `elapsedRealtime`，活跃/冻结进程不恢复 `_temp`，引擎异常结束时封装分段、解锁并自动重启。增量补丁 [m1-capture-hardening.patch](../third_party/patches/m1-capture-hardening.patch)，按 `4eeecc8` 之上应用；双端必须配对升级，旧手表音频因无长度段会被拒绝。旧脚本读取公共 Downloads，复测前必须改用 `run-as` 私有目录。
-
-2026-12-13 A3H-20261213-01 真机复测（私有报告 `m1-fault-report-A3H-20261213-01.md`）：手表在家庭 Wi-Fi，3 个完整段 517.44/512.93/515.62 s + 恢复尾段 31.96 s，时间轴差 +1.9~+5.4 s，录音本身通过；手机 `files/recordings` 从未创建，`VoiceRecordingListenerService` 未绑定，WorkManager 任务因 `NetworkType.CONNECTED` 约束/指数退避延迟数小时；17:43 重启后 `:recorder` 启动 microphone 前台服务抛 `SecurityException`（Android 16 后台 FGS 限制）未开录，19:29 用户交互后重启可自动开录。下一步：移除传输 worker 的网络约束并改用短/线性退避；捕获 FGS SecurityException 并回退到可见 Activity/提示；修复后重测。修复 `1a86380`/`aa516a6` 已构建并完成 A3H2：传输去约束+线性 15 s 退避、FGS 捕获+通知+权限；A3H2 核心场景通过（7/7 文件、恢复尾段、可见启动继续），纯后台自动开录仍受 Android 16 限制。
-
-- **阻断真实采样，可能丢失唯一副本。** 手机 `VoiceRecordingListenerService.kt` 第 121–146 行在流关闭前设置成功标志。关闭抛错后可能删除目标、继续发送文件名 ACK，手表 `TransferAckListenerService.kt` 第 38–42 行据此删除源文件。注入关闭失败、短读、更新零行及重复 ACK，检查失败无成功回执且源文件保留。M1 禁止用手机 ACK 清理真实原音，M2a 按 [ADR-0005](adr/0005-chunk-replica-model.md) 验证 iMac 持久化回执。
-- **阻断真实采样，存储范围不符。** 同一手机服务第 97–116 行将录音和日志写入公共 Downloads。切换至应用私有目录并实测无公共副本，核对可见启动和授权后才可进入真实采样。
-- 排除误删。第 89–92 行在判断临时文件是否废弃前删除零字节文件，第 259–260 行也直接删除。模拟创建后、首帧写入前并发恢复，确认活跃文件仍能封装和重传。无法证明已废弃时保留并跳过，记录清理失败。
-- 再验证传输卡死。第 119–120、140–141 行用协程超时包裹阻塞式复制。模拟对端停止读取，确认能解除阻塞、关闭通道、保留源文件并幂等重试。不能只凭设定的超时值判定通过。
+2026-12-18 当前证据：
+- 6 段自然手表录音（`~/WatchAgent-private/media/m1-5/`）完成 Nano/Paraformer 30 s/15 s 与 Qwen 链路对照；私有报告 `m1-5-20261218-01/comparison.md`、`-02/comparison-15s.md`、`omlx-eval-20261218-01/report.md`。
+- 5 段有真值朗读稿（`media/m1-5-round2/`，工况 1–5 经用户确认）完成 Qwen A/B/C 与 Nano/Paraformer 30/15 s 的 CER、关键词与 RTF 对照；私有报告 `media/m1-5-round2/comparison.md`。
+- Qwen 双模型链路在私有 `qwen-v1` 部署验证；默认 `config/qwen-pilot.json`：`prompt=false`、`review=true`、`review_mode=always`（仅配 Qwen3.8，ADR-0007）；Qwen3.5-4B 批量常开在 5GB 守卫下失败，不采用；报告 `qwen-v1/validation-report.md`、`qwen-v1/always-comparison.md`。
+- 剩余：用户试听确认人耳可辨度与关键事实（及实际工况偏差）；Instruments VM Tracker 6GB 正式验收（本机仅有 Command Line Tools）；第一轮 6 段自然录音未用批量常开重测。
 
 下次继续：
 
-1. 用户试听 `~/WatchAgent-private/media/m1-5/` 的 6 段真实样本，把场景与关键事实写入同目录 `notes.txt`；对照 `comparison.md`/`comparison-15s.md` 确认专名、金额、日期、重复或幻觉与 15 s/30 s 取舍，按 [Benchmark A4](03-benchmark.md#2-门槛-a--平台与拾音) 判定人耳可辨度与两引擎可用性。
-2. 通过后进入 M2a 本地入库（[ADR-0005](adr/0005-chunk-replica-model.md) 持久化回执）；M1 的传输、删除、配置命令与故障注入证据已闭环。
-3. 证据（私有）：`m1-fault-report-A3H2-20261213-02.md`、`m1-fault-report-injection-20261213.md`、`m1-A3H2-20261213-*.aac`（7 个）、`m1-fault-injection-2MB-20261213.aac`、`m1-5-smoke-20261217-01/`（合成工具冒烟）、`m1-5-20261218-01/` 与 `-02/`（真实样本 30 s/15 s）；脚本 `m1-fault-run-20261213-hardening2.py`。
-
-上游 debug APK 在 `~/WatchAgent-tools/upstream/TalkToTheHand-920b1f1/`（仓库外）；手机全新安装需确认 MIUI“继续安装”弹窗；Mac→手表无线 ADB 需手机中继，Mac 与手机不同网段时用 USB `adb forward` 隧道。完整范围见[执行清单 M1](04-execution-plan.md)，不在此复制长期 backlog。
+1. 用户试听 5 段朗读稿和/或 6 段自然录音，确认人耳可辨度、工况偏差与关键事实，据此判定 M1.5 出口（目标场景有可用证据 → M2a；可调整 → 同条件复测；不可用 → 暂停正式入库开发）。
+2. 补 Instruments 6GB 正式验收与批量常开在真实样本/长录音上的复测；服务启动与停止见[部署手册](runbooks/qwen-local.md)，当前服务已停止。
+3. 通过后进入 M2a 本地入库（[ADR-0005](adr/0005-chunk-replica-model.md) 持久化回执）；M1 传输/删除/配置/故障注入证据已闭环。私有证据还包括 `m1-fault-report-*.md`、`m1-A3H2-*.aac`、`m1-5-smoke-20261217-01/`、`qwen-*/`。
 
 ## 5. 当前阻塞与待用户补充
 
@@ -137,7 +124,7 @@ M0-04 与 M0-05 已完成：双端安装/启动/首屏与重装演练通过，�
 
 ## 6. 下次更新入口
 
-**下一任务见[当前待办](#4-当前待办m15)：M1.5 真实音频 ASR 快测。**M1 已完成（门槛 A 通过；ADR-0002 Accepted；条件：Android 16 重启后一次可见交互，用户已接受）。A3H2 7/7 文件、恢复尾段 31.96 s、删除时机、配置命令与故障注入均通过；纯后台自动开录受 OS 限制，已接受。M1.5 运行器、运行时、权重与合成工具冒烟已就绪（2026-12-17）；6 段授权真实录音的 30 s/15 s 双引擎对照已运行（2026-12-18），oMLX 方案已评估但未采用，等待用户试听确认人耳可辨度与关键事实并决定是否将 Qwen3-ASR 列为第三候选；通过后再进入 M2a。M0-01 至 M0-05 已完成。
+**下一任务见[当前待办](#4-当前待办m15)：M1.5 真实音频 ASR 快测。**M1 已完成（门槛 A 通过；ADR-0002 Accepted；条件：Android 16 重启后一次可见交互，用户已接受）。M1.5 已完成 6 段自然录音与 5 段有真值朗读对照，Qwen 双模型链路已部署（prompt 关闭、默认按块常开纠错，ADR-0007），Qwen3.5-4B 不采用；等待用户试听确认与 Instruments 6GB 正式验收；通过后再进入 M2a。M0-01 至 M0-05 已完成。
 
 功能交付、暂停交接或阶段结论变化时集中更新本页：
 
