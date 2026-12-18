@@ -44,7 +44,7 @@ Android 空工程构建（需 JDK 21 与 Android SDK 35）：
 | 完整功能参考 | `PaulCoffe/watch-ai-recorder` | MIT；参考 SHA-256、ACK、FastAPI 和页面，不采用手机第二路录音 |
 | 长录与表盘参考 | `etticat/clawhark` | MIT；作者主要测试 Pixel Watch 3，不能据此承诺 Watch7 续航 |
 | ASR | Silero VAD + Qwen3-ASR-1.7B-8bit | 原音识别，VAD 段级证据 |
-| 术语纠错 | Qwen3.8-4B-Distill-MLX-4bit | 按块常开建议稿（默认 always）；old/new 含数字/全角/中文/财务数字字符或否定/时段词集合变化时拒绝该编辑，精确 glossary 映射除外，glossary 错误键不采用；纠错进程须低于 6 GB |
+| 术语纠错 | Qwen3.8-4B-Distill-MLX-4bit | 按块常开建议稿（默认 always）；批输出截断时二分拆批重试；old/new 含数字/全角/中文/财务数字字符或否定/时段词集合变化时拒绝该编辑，精确 glossary 映射除外，glossary 错误键不采用；纠错进程须低于 6 GB |
 | 匿名分离与声纹 | sherpa-onnx + pyannote segmentation-3.0 + ERes2NetV2 | 同一 embedding 服务 chunk 内聚类与开放集匹配；阈值和 DER 必须实测 |
 | 跨体系 ASR 对照 | whisper.cpp 多语模型 | 只跑公共/少量代表样本，不作中文主引擎或完整压力测试的默认一臂 |
 | 产品模型参考 | `BasedHardware/omi` | 人物、日报、任务设计可借鉴；整仓后端依赖过重，不直接搬迁 |

@@ -31,6 +31,10 @@ NEG_RE = re.compile(r"[不没无未别非否]")
 TIME_RE = re.compile(r"上午|下午|早上|晚上|凌晨|中午|傍晚|夜里|夜间")
 
 
+class ReviewTruncated(ValueError):
+    pass
+
+
 def spans(scores, length, cfg):
     # Join nearby speech, split long runs at the lowest speech score near the end.
     frame = 512
@@ -247,7 +251,7 @@ def review_batch(items, cfg):
     try:
         result = response["choices"][0]
         if result["finish_reason"] != "stop":
-            raise ValueError("truncated")
+            raise ReviewTruncated("truncated")
         content = result["message"]["content"]
     except (KeyError, IndexError, TypeError) as error:
         raise ValueError("invalid review response") from error
@@ -404,9 +408,17 @@ def run(args):
                         if edits:
                             row["suggestion"] = suggestion
                 except (OSError, http.client.HTTPException, LookupError, ValueError, TypeError, IndexError) as e:
-                    elapsed = time.monotonic() - t
+                    elapsed = round(time.monotonic() - t, 3)
+                    if isinstance(e, ReviewTruncated) and len(batch) > 1:
+                        review_batches.append({"ids": [idx for idx, _, _ in batch],
+                                               "seconds": elapsed, "status": "truncated",
+                                               "error": type(e).__name__})
+                        mid = len(batch) // 2
+                        flush_batch(batch[:mid])
+                        flush_batch(batch[mid:])
+                        return
                     review_batches.append({"ids": [idx for idx, _, _ in batch],
-                                           "seconds": round(elapsed, 3), "status": "failed",
+                                           "seconds": elapsed, "status": "failed",
                                            "error": type(e).__name__})
                     for idx, _previous, _raw in batch:
                         rows[idx]["review_failed"] = type(e).__name__

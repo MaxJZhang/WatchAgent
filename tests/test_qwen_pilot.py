@@ -317,7 +317,7 @@ class QwenPilotTest(unittest.TestCase):
         self.assertEqual(body["max_tokens"], 512)
         self.assertFalse(body["chat_template_kwargs"]["enable_thinking"])
         post.return_value["choices"][0]["finish_reason"] = "length"
-        with self.assertRaises(ValueError):
+        with self.assertRaises(q.ReviewTruncated):
             q.review_batch([(0, "", "SRA说明")], CFG)
         cfg = {**CFG, "aliases": {"胜利路": "示例路"}}
         post.return_value = {"choices": [{"finish_reason": "stop", "message": {
@@ -520,6 +520,59 @@ class QwenPilotTest(unittest.TestCase):
             self.assertEqual(segments[3]["review_skipped"], "review_unavailable")
             self.assertEqual(report["review_batches"][0]["status"], "failed")
             self.assertEqual(review.call_count, 1)
+
+    def test_run_always_splits_truncated_batch_and_stops_on_single(self):
+        with TemporaryDirectory() as folder:
+            base = q.Path(folder).resolve()
+            audio = base / "sample.wav"
+            audio.write_bytes(b"fixture")
+            config = base / "pilot.json"
+            config.write_text(json.dumps({**CFG, "review_mode": "always"}))
+            args = SimpleNamespace(audio=audio, config=config, vad=None, vad_only=False)
+            calls = []
+
+            def review(items, cfg):
+                calls.append([i for i, _, _ in items])
+                if len(items) > 1:
+                    raise q.ReviewTruncated("truncated")
+                idx, _, raw = items[0]
+                return {idx: (raw, [], [])}
+
+            with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(base), OMLX_API_KEY="test"), \
+                 patch.object(q.os, "umask"), \
+                 patch.object(q, "decode", return_value=(bytes(128), [])), \
+                 patch.object(q, "detect", return_value=[[0, 16], [16, 32], [32, 64], [64, 96]]), \
+                 patch.object(q, "transcribe", side_effect=["一", "二", "三", "四"]), \
+                 patch.object(q, "review_batch", side_effect=review):
+                q.run(args)
+            report = json.loads(next((base / "evidence").glob("*.json")).read_text())
+            self.assertEqual(calls, [[0, 1, 2, 3], [0, 1], [0], [1], [2, 3], [2], [3]])
+            self.assertEqual([b["status"] for b in report["review_batches"]],
+                             ["truncated", "truncated", "ok", "ok", "truncated", "ok", "ok"])
+            self.assertTrue(all("review_failed" not in r for r in report["segments"]))
+
+        with TemporaryDirectory() as folder:
+            base = q.Path(folder).resolve()
+            audio = base / "sample.wav"
+            audio.write_bytes(b"fixture")
+            config = base / "pilot.json"
+            config.write_text(json.dumps({**CFG, "review_mode": "always"}))
+            args = SimpleNamespace(audio=audio, config=config, vad=None, vad_only=False)
+            with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(base), OMLX_API_KEY="test"), \
+                 patch.object(q.os, "umask"), \
+                 patch.object(q, "decode", return_value=(bytes(128), [])), \
+                 patch.object(q, "detect", return_value=[[0, 16], [16, 32], [32, 64]]), \
+                 patch.object(q, "transcribe", side_effect=["一", "二", "三"]), \
+                 patch.object(q, "review_batch", side_effect=q.ReviewTruncated("truncated")) as review:
+                with self.assertRaises(SystemExit) as status:
+                    q.run(args)
+            self.assertEqual(status.exception.code, 2)
+            report = json.loads(next((base / "evidence").glob("*.json")).read_text())
+            self.assertEqual(review.call_count, 2)
+            self.assertEqual([b["status"] for b in report["review_batches"]],
+                             ["truncated", "failed"])
+            self.assertEqual(report["segments"][0]["review_failed"], "ReviewTruncated")
+            self.assertEqual(report["segments"][2]["review_skipped"], "review_unavailable")
 
     def test_review_failure_preserves_raw_and_stops_review(self):
         with TemporaryDirectory() as folder:
