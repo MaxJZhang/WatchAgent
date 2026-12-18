@@ -609,6 +609,29 @@ class QwenPilotTest(unittest.TestCase):
                              ["invalid", "ok", "ok"])
             self.assertTrue(all("review_failed" not in r for r in report["segments"]))
 
+        with TemporaryDirectory() as folder:
+            base = q.Path(folder).resolve()
+            audio = base / "sample.wav"
+            audio.write_bytes(b"fixture")
+            config = base / "pilot.json"
+            config.write_text(json.dumps({**CFG, "review_mode": "always"}))
+            args = SimpleNamespace(audio=audio, config=config, vad=None, vad_only=False)
+            with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(base), OMLX_API_KEY="test"), \
+                 patch.object(q.os, "umask"), \
+                 patch.object(q, "decode", return_value=(bytes(128), [])), \
+                 patch.object(q, "detect", return_value=[[0, 16], [16, 32]]), \
+                 patch.object(q, "transcribe", side_effect=["一", "二"]), \
+                 patch.object(q, "review_batch", side_effect=q.ReviewInvalid("schema")) as review:
+                with self.assertRaises(SystemExit) as status:
+                    q.run(args)
+            self.assertEqual(status.exception.code, 2)
+            report = json.loads(next((base / "evidence").glob("*.json")).read_text())
+            self.assertEqual(review.call_count, 2)
+            self.assertEqual([b["status"] for b in report["review_batches"]],
+                             ["invalid", "failed"])
+            self.assertEqual(report["segments"][0]["review_failed"], "ReviewInvalid")
+            self.assertEqual(report["segments"][1]["review_skipped"], "review_unavailable")
+
     def test_review_failure_preserves_raw_and_stops_review(self):
         with TemporaryDirectory() as folder:
             base = q.Path(folder).resolve()
