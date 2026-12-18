@@ -352,6 +352,8 @@ def run(args):
     pcm, decode_warnings = decode(src)
     if not 0 < len(pcm) <= 900 * RATE * 2:
         raise ValueError("expected a nonempty chunk up to 900 s")
+    if hashlib.sha256(src.read_bytes()).hexdigest() != input_sha256:
+        raise ValueError("input changed during processing")
     ranges = detect(pcm, args.vad, cfg)
     rows = []
     for a, b in ranges:
@@ -444,8 +446,6 @@ def run(args):
                         review_available = False
                     row["review_s"] = time.monotonic() - t
                 previous = raw
-    if hashlib.sha256(src.read_bytes()).hexdigest() != input_sha256:
-        raise ValueError("input changed during processing")
     seconds = len(pcm) / (2 * RATE)
     report = {"config": cfg, "vad_only": args.vad_only, "seconds": seconds,
               "vad_sha256": VAD_SHA, "sample_rate": RATE, "segments": rows,

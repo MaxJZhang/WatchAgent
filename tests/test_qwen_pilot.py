@@ -246,21 +246,65 @@ class QwenPilotTest(unittest.TestCase):
                 with patch.dict(os.environ, OMLX_API_KEY=""):
                     with self.assertRaises(ValueError):
                         q.run(args)
-                (base / "evidence").symlink_to(q.ROOT, target_is_directory=True)
-                with self.assertRaises(ValueError):
-                    q.run(args)
                 with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR="/", OMLX_API_KEY="test"):
                     with self.assertRaises(ValueError):
                         q.run(args)
-                variant_root = q.ROOT.parent / q.ROOT.name.lower()
-                if variant_root.exists():
-                    with self.assertRaises(ValueError):
-                        q.run(SimpleNamespace(audio=variant_root / "README.md", config=config,
-                                              vad=None, vad_only=False))
-                    with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(variant_root),
-                                    OMLX_API_KEY="test"):
-                        with self.assertRaises(ValueError):
-                            q.run(args)
+        with TemporaryDirectory() as folder:
+            base = q.Path(folder).resolve()
+            audio = base / "sample.wav"
+            audio.write_bytes(b"fixture")
+            config = base / "pilot.json"
+            config.write_text(json.dumps(CFG))
+            (base / "evidence").symlink_to(q.ROOT, target_is_directory=True)
+            with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(base), OMLX_API_KEY="test"), \
+                 patch.object(q.os, "umask"):
+                with self.assertRaises(ValueError):
+                    q.run(SimpleNamespace(audio=audio, config=config, vad=None, vad_only=False))
+
+    def test_run_rejects_case_variant_repo_paths(self):
+        with TemporaryDirectory() as folder:
+            fake_root = q.Path(folder) / "FakeRepo"
+            fake_root.mkdir()
+            (fake_root / "a.wav").write_bytes(b"fixture")
+            variant = q.Path(folder) / "fakerepo"
+            if not variant.exists():
+                self.skipTest("case-sensitive filesystem")
+            config = fake_root / "pilot.json"
+            config.write_text(json.dumps(CFG))
+            with patch.object(q, "ROOT", fake_root), \
+                 patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(variant), OMLX_API_KEY="test"), \
+                 patch.object(q.os, "umask"):
+                with self.assertRaises(ValueError):
+                    q.run(SimpleNamespace(audio=variant / "a.wav", config=config,
+                                          vad=None, vad_only=False))
+            private = q.Path(folder) / "private"
+            private.mkdir()
+            (private / "a.wav").write_bytes(b"fixture")
+            with patch.object(q, "ROOT", fake_root), \
+                 patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(private), OMLX_API_KEY="test"), \
+                 patch.object(q.os, "umask"):
+                with self.assertRaises(ValueError):
+                    q.run(SimpleNamespace(audio=variant / "a.wav", config=config,
+                                          vad=None, vad_only=False))
+            self.assertFalse((fake_root / "evidence").exists())
+
+    def test_run_rejects_input_changed_during_processing(self):
+        with TemporaryDirectory() as folder:
+            base = q.Path(folder).resolve()
+            audio = base / "sample.wav"
+            audio.write_bytes(b"fixture")
+            config = base / "pilot.json"
+            config.write_text(json.dumps(CFG))
+            args = SimpleNamespace(audio=audio, config=config, vad=None, vad_only=False)
+
+            def mutate(src):
+                src.write_bytes(b"changed")
+                return bytes(16), []
+
+            with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(base), OMLX_API_KEY="test"), \
+                 patch.object(q.os, "umask"), patch.object(q, "decode", side_effect=mutate):
+                with self.assertRaises(ValueError):
+                    q.run(args)
 
     @patch.object(q, "post")
     def test_review_batch_contract_and_validation(self, post):
@@ -384,6 +428,23 @@ class QwenPilotTest(unittest.TestCase):
             report = json.loads(next((base / "evidence").glob("*.json")).read_text())
             self.assertEqual([len(call.args[0]) for call in review.call_args_list], [6, 2])
             self.assertEqual([len(b["ids"]) for b in report["review_batches"]], [6, 2])
+            with TemporaryDirectory() as folder3:
+                base3 = q.Path(folder3).resolve()
+                audio3 = base3 / "sample.wav"
+                audio3.write_bytes(b"fixture")
+                config3 = base3 / "pilot.json"
+                config3.write_text(json.dumps({**CFG, "review_mode": "always"}))
+                args3 = SimpleNamespace(audio=audio3, config=config3, vad=None, vad_only=False)
+                with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(base3), OMLX_API_KEY="test"), \
+                     patch.object(q.os, "umask"), \
+                     patch.object(q, "decode", return_value=(bytes(128), [])), \
+                     patch.object(q, "detect", return_value=[[0, 16], [16, 32], [32, 48], [48, 64]]), \
+                     patch.object(q, "transcribe", side_effect=["甲", "", "乙", "丙"]), \
+                     patch.object(q, "review_batch", side_effect=lambda items, cfg: {
+                         idx: (raw, [], []) for idx, _, raw in items}) as review3:
+                    q.run(args3)
+                self.assertEqual([[i for i, _, _ in call.args[0]] for call in review3.call_args_list],
+                                 [[0], [2, 3]])
             with TemporaryDirectory() as folder2:
                 base2 = q.Path(folder2).resolve()
                 audio2 = base2 / "sample.wav"
