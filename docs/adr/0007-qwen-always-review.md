@@ -10,7 +10,7 @@
 
 - 默认 `config/qwen-pilot.json` 使用 `review_mode: "always"`、`prompt: false`、`review: true`，仅配 Qwen3.8-4B-Distill-MLX-4bit；`aliases` 模式保留为兼容/保守回退。
 - 每个非空且 ≤500 字的 `ok` 段按块送纠错（每批最多 6 段/800 字符，`max_tokens=512`），LLM 返回带段号的 `{"edits":[{"id","old","new","reason"}]}`；每段最多采纳 5 条。
-- 只保留结构化、可校验的编辑：old 必须在段内唯一且不等于 new；拒绝非 JSON、截断、非法 id、重叠、长度/换行/空理由；数字或中文数字序列变化、new 命中 glossary 错误键、old==new 等无效编辑丢弃并记入 `review_rejected`，其余有效编辑保留。
+- 只保留结构化、可校验的编辑：old 必须在段内唯一且不等于 new；拒绝非 JSON、截断、schema 错误、非法 id、同段编辑重叠/重复、总条数 >30。逐条丢弃并记入 `review_rejected`：长度/换行/空理由、old==new、数字/全角/中文/财务数字字符变化、否定词或时段词变化、new 精确等于 glossary 错误键、超过每段 5 条；其他事实（人名、单位语义等）不保证自动拦截，依赖提示词与人工核对。
 - 建议只写 `suggestion`/`review_edits`/`review_batch`，`raw` 原文不变，不自动覆盖、不生成任务或提醒；批耗时记入 `review_batches`；首批失败后本块剩余段记 `review_skipped=review_unavailable`。
 - ASR 保持 `prompt=false`；Qwen3.5-4B 不进入默认链路；仍不引入降噪或第二 ASR。
 

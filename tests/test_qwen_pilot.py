@@ -1,5 +1,6 @@
 import json
 import os
+import stat
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -75,6 +76,7 @@ class QwenPilotTest(unittest.TestCase):
             {**CFG, "asr_port": "18421"}, {**CFG, "asr_port": True}, {**CFG, "llm_port": 0},
             {**CFG, "asr": ""}, {**CFG, "threshold": True}, {**CFG, "threshold": 0},
             {**CFG, "pause_ms": 480.0}, {**CFG, "max_seconds": 24.0},
+            {**CFG, "pause_ms": -1}, {**CFG, "pad_ms": -1}, {**CFG, "max_seconds": 0},
             {**CFG, "prompt": 1}, {**CFG, "review": "true"},
             {**CFG, "review_mode": "bad"}, {**CFG, "review_mode": 1},
             {**CFG, "aliases": []}, {**CFG, "aliases": {"a": 1}},
@@ -178,6 +180,9 @@ class QwenPilotTest(unittest.TestCase):
             self.assertEqual(report["decode_warnings"], [])
             self.assertEqual(transcribe.call_args_list[0].args[2], ["oMLX", "FastAPI", "Qwen3-ASR"])
             review.assert_called_once()
+            evidence = base / "evidence"
+            self.assertEqual(stat.S_IMODE(evidence.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(next(evidence.glob("*.json")).stat().st_mode), 0o600)
 
     def test_run_without_prompt_or_review_skips_them(self):
         with TemporaryDirectory() as folder:
@@ -216,7 +221,9 @@ class QwenPilotTest(unittest.TestCase):
             self.assertEqual(status.exception.code, 2)
             report = json.loads(next((base / "evidence").glob("*.json")).read_text())
             self.assertEqual(report["segments"][0]["status"], "asr_failed:ValueError")
+            self.assertEqual(report["segments"][0]["review_skipped"], "asr_failed")
             self.assertEqual(report["segments"][1]["status"], "empty_review")
+            self.assertEqual(report["segments"][1]["review_skipped"], "empty")
             review.assert_not_called()
 
     def test_run_rejects_unsafe_paths_and_bad_config(self):
@@ -242,6 +249,18 @@ class QwenPilotTest(unittest.TestCase):
                 (base / "evidence").symlink_to(q.ROOT, target_is_directory=True)
                 with self.assertRaises(ValueError):
                     q.run(args)
+                with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR="/", OMLX_API_KEY="test"):
+                    with self.assertRaises(ValueError):
+                        q.run(args)
+                variant_root = q.ROOT.parent / q.ROOT.name.lower()
+                if variant_root.exists():
+                    with self.assertRaises(ValueError):
+                        q.run(SimpleNamespace(audio=variant_root / "README.md", config=config,
+                                              vad=None, vad_only=False))
+                    with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(variant_root),
+                                    OMLX_API_KEY="test"):
+                        with self.assertRaises(ValueError):
+                            q.run(args)
 
     @patch.object(q, "post")
     def test_review_batch_contract_and_validation(self, post):
@@ -256,13 +275,24 @@ class QwenPilotTest(unittest.TestCase):
         post.return_value["choices"][0]["finish_reason"] = "length"
         with self.assertRaises(ValueError):
             q.review_batch([(0, "", "SRA说明")], CFG)
+        cfg = {**CFG, "aliases": {"胜利路": "示例路"}}
+        post.return_value = {"choices": [{"finish_reason": "stop", "message": {
+            "content": '{"edits":[{"id":0,"old":"势利路","new":"胜利路","reason":"专名"}]}'}}]}
+        result = q.review_batch([(0, "", "势利路")], cfg)
+        self.assertEqual(result[0][1], [])
+        self.assertEqual(result[0][2][0]["why"], "glossary key")
 
     def test_apply_batch_edits_drops_unsafe_and_keeps_safe(self):
-        items = [(0, "", "二零二六年用 SRA 说明"), (1, "", "正常文本")]
+        items = [(0, "", "二零二六年用 SRA 说明"), (1, "", "正常文本"),
+                 (2, "", "不是上午三百元")]
         results = q.apply_batch_edits(items, {"edits": [
             {"id": 0, "old": "二零二六年", "new": "2026年", "reason": "数字格式"},
             {"id": 0, "old": "SRA", "new": "SLA", "reason": "术语"},
             {"id": 1, "old": "正常文本", "new": "正常文本", "reason": "保持原样"},
+            {"id": 2, "old": "不是", "new": "是", "reason": "否定"},
+            {"id": 2, "old": "上午", "new": "下午", "reason": "时间"},
+            {"id": 2, "old": "三百元", "new": "300元", "reason": "数字"},
+            {"id": 2, "old": "三百元", "new": "300美元", "reason": "单位"},
         ]})
         self.assertEqual(results[0][0], "二零二六年用 SLA 说明")
         self.assertEqual([e["new"] for e in results[0][1]], ["SLA"])
@@ -270,6 +300,9 @@ class QwenPilotTest(unittest.TestCase):
         self.assertEqual(results[1][0], "正常文本")
         self.assertEqual(results[1][1], [])
         self.assertEqual(results[1][2][0]["why"], "invalid edit")
+        whys = {item["why"] for item in results[2][2]}
+        self.assertTrue({"negation change", "time change", "numeric change"} <= whys)
+        self.assertEqual(results[2][1], [])
         wrong = q.apply_batch_edits([(0, "", "势利路")], {"edits": [
             {"id": 0, "old": "势利路", "new": "胜利路", "reason": "专名"}]},
             wrong_keys={"胜利路"})
@@ -277,29 +310,30 @@ class QwenPilotTest(unittest.TestCase):
         self.assertEqual(wrong[0][2][0]["why"], "glossary key")
         with self.assertRaises(ValueError):
             q.apply_batch_edits(items, {"edits": [
-                {"id": 2, "old": "SRA", "new": "SLA", "reason": "术语"}]})
-
-    def test_apply_edits_validation(self):
-        raw = "用 SRA 和 OPL 说明"
-        out, edits = q.apply_edits(raw, {"edits": [
-            {"old": "SRA", "new": "SLA", "reason": "术语"},
-            {"old": "OPL", "new": "OKR", "reason": "术语"},
+                {"id": 9, "old": "SRA", "new": "SLA", "reason": "术语"}]})
+        raw = "aa bb cc dd ee ff"
+        tokens = raw.split()
+        edits = [{"id": 0, "old": t, "new": t.upper(), "reason": "大小写"} for t in tokens]
+        limited = q.apply_batch_edits([(0, "", raw)], {"edits": edits})
+        self.assertEqual(len(limited[0][1]), 5)
+        self.assertEqual(limited[0][2][0]["why"], "limit")
+        with self.assertRaises(ValueError):
+            q.apply_batch_edits([(0, "", "用 SRA 和 OPL 说明")], {"edits": [
+                {"id": 0, "old": "SRA", "new": "SLA", "reason": "x"},
+                {"id": 0, "old": "RA", "new": "A", "reason": "x"}]})
+        too_many = [{"id": 0, "old": chr(97 + i) * 2, "new": chr(65 + i) * 2, "reason": "x"}
+                    for i in range(31)]
+        with self.assertRaises(ValueError):
+            q.apply_batch_edits([(0, "", " ".join(e["old"] for e in too_many))],
+                                {"edits": too_many})
+        raw = "日期2026-12-18金额叁佰元编号３００"
+        variants = q.apply_batch_edits([(0, "", raw)], {"edits": [
+            {"id": 0, "old": "2026-12-18", "new": "2026年12月18日", "reason": "日期格式"},
+            {"id": 0, "old": "叁佰元", "new": "贰佰元", "reason": "金额"},
+            {"id": 0, "old": "３００", "new": "300", "reason": "全角数字"},
         ]})
-        self.assertEqual(out, "用 SLA 和 OKR 说明")
-        self.assertEqual(len(edits), 2)
-        bad = [
-            {"edits": [{"old": "SRA", "new": "SLA", "reason": ""}]},
-            {"edits": [{"old": "SRA", "new": "SLA", "reason": "x", "extra": 1}]},
-            {"edits": [{"old": "SRA", "new": "SRA", "reason": "x"}]},
-            {"edits": [{"old": "SRA", "new": "SLA1", "reason": "x"}]},
-            {"edits": [{"old": "SRA", "new": "SLA", "reason": "x"}] * 6},
-            {"edits": [{"old": "SRA", "new": "SLA", "reason": "x"},
-                       {"old": "RA", "new": "A", "reason": "x"}]},
-            {"edits": [{"old": "缺", "new": "有", "reason": "x"}]},
-        ]
-        for answer in bad:
-            with self.subTest(answer=answer), self.assertRaises(ValueError):
-                q.apply_edits(raw, answer)
+        self.assertEqual(variants[0][1], [])
+        self.assertEqual({item["why"] for item in variants[0][2]}, {"numeric change"})
 
     def test_run_always_reviews_batches_and_marks_skips(self):
         with TemporaryDirectory() as folder:
@@ -350,6 +384,22 @@ class QwenPilotTest(unittest.TestCase):
             report = json.loads(next((base / "evidence").glob("*.json")).read_text())
             self.assertEqual([len(call.args[0]) for call in review.call_args_list], [6, 2])
             self.assertEqual([len(b["ids"]) for b in report["review_batches"]], [6, 2])
+            with TemporaryDirectory() as folder2:
+                base2 = q.Path(folder2).resolve()
+                audio2 = base2 / "sample.wav"
+                audio2.write_bytes(b"fixture")
+                config2 = base2 / "pilot.json"
+                config2.write_text(json.dumps({**CFG, "review_mode": "always"}))
+                args2 = SimpleNamespace(audio=audio2, config=config2, vad=None, vad_only=False)
+                with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(base2), OMLX_API_KEY="test"), \
+                     patch.object(q.os, "umask"), \
+                     patch.object(q, "decode", return_value=(bytes(128), [])), \
+                     patch.object(q, "detect", return_value=[[0, 16], [16, 32]]), \
+                     patch.object(q, "transcribe", side_effect=["甲" * 450, "乙" * 400]), \
+                     patch.object(q, "review_batch", side_effect=lambda items, cfg: {
+                         idx: (raw, [], []) for idx, _, raw in items}) as review2:
+                    q.run(args2)
+                self.assertEqual([len(call.args[0]) for call in review2.call_args_list], [1, 1])
 
     def test_run_always_failure_stops_remaining_and_skips_long(self):
         with TemporaryDirectory() as folder:
@@ -362,8 +412,8 @@ class QwenPilotTest(unittest.TestCase):
             with patch.dict(os.environ, WATCHAGENT_PRIVATE_DIR=str(base), OMLX_API_KEY="test"), \
                  patch.object(q.os, "umask"), \
                  patch.object(q, "decode", return_value=(bytes(128), [])), \
-                 patch.object(q, "detect", return_value=[[0, 16], [16, 32], [32, 64]]), \
-                 patch.object(q, "transcribe", side_effect=["一", "二", "长" * 501]), \
+                 patch.object(q, "detect", return_value=[[0, 16], [16, 32], [32, 64], [64, 96]]), \
+                 patch.object(q, "transcribe", side_effect=["一", "二", "长" * 501, "三"]), \
                  patch.object(q, "review_batch", side_effect=ValueError("bad")) as review:
                 with self.assertRaises(SystemExit) as status:
                     q.run(args)
@@ -373,6 +423,7 @@ class QwenPilotTest(unittest.TestCase):
             self.assertEqual(segments[0]["review_failed"], "ValueError")
             self.assertEqual(segments[1]["review_failed"], "ValueError")
             self.assertEqual(segments[2]["review_skipped"], "too_long")
+            self.assertEqual(segments[3]["review_skipped"], "review_unavailable")
             self.assertEqual(report["review_batches"][0]["status"], "failed")
             self.assertEqual(review.call_count, 1)
 

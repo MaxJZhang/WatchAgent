@@ -2,7 +2,7 @@
 
 2026-12-18 · [ADR-0006](../adr/0006-local-qwen.md) · [配置](../../config/qwen-pilot.json) · [单段验证脚本](../../scripts/qwen_pilot.py)
 
-目标机器为 M1 16 GB。一个 worker 先做整块 ASR，再串行审核有命中项的片段。两个 oMLX 进程分开计量，6 GB 只约束纠错进程。此处是可重复的 M1.5 验证流程，尚未接入正式入库、人物或日报。原始记录始终有效，建议稿需要审核。
+目标机器为 M1 16 GB。一个 worker 先做整块 ASR，再按块批量审核纠错（默认 `always`）。两个 oMLX 进程分开计量，6 GB 只约束纠错进程。此处是可重复的 M1.5 验证流程，尚未接入正式入库、人物或日报。原始记录始终有效，建议稿需要审核。
 
 ## 1. 固定依赖
 
@@ -35,7 +35,7 @@ done
 ffmpeg -version | head -1 > "$WA/ffmpeg-version.txt"
 ```
 
-不要用系统 PATH 中的旧 omlx。若源码构建缺工具，先检查 Xcode Command Line Tools、Python 版本及 Git 连接。服务依赖的实际解析结果以本机 lock 为准，干净环境用 uv pip install --python 对应解释器 -r 对应锁文件复现。未验证的环境不能直接处理私有材料。
+不要用系统 PATH 中的旧 omlx。若源码构建缺工具，先检查 Xcode Command Line Tools、Python 版本及 Git 连接。服务依赖的实际解析结果以本机 lock 为准；本机 lock 记录了私有本地源码路径（因 GitHub git 拉取不稳定改用同 commit 源码/tarball），不能直接移植到干净环境；干净环境按上面的 git URL 重装并重新生成锁文件。未验证的环境不能直接处理私有材料。
 
 ## 2. 下载和验证
 
@@ -97,15 +97,15 @@ for port in 18421 18422; do
 done
 ```
 
-LLM 仅开一个请求，模型设置中将最大上下文限制到 4096（如该版本提供），禁用工具和额外推理。脚本还会传 chat_template_kwargs.enable_thinking=false、temperature=0、max_tokens=96。不要将模型输出交给 shell。先独立验证纠错格式，在仓库根目录执行：
+LLM 仅开一个请求，模型设置中将最大上下文限制到 4096（如该版本提供），禁用工具和额外推理。脚本会传 `chat_template_kwargs.enable_thinking=false`、`temperature=0`；`aliases` 模式 `max_tokens=96`，默认 `always` 批量模式 `max_tokens=512`。不要将模型输出交给 shell。先独立验证纠错格式，在仓库根目录执行：
 
 ```zsh
 "$WA/client/bin/python" - "$WA/pilot.json" <<'PY'
 import json, sys
-from scripts.qwen_pilot import review
+from scripts.qwen_pilot import review_batch
 cfg = json.load(open(sys.argv[1]))
-out = review("用 Fast API 开发接口", "", [("Fast API", "FastAPI")], cfg)
-print("术语命中" if out == "用 FastAPI 开发接口" else "保留原文，需检查提示与模板")
+out = review_batch([(0, "", "用 Fast API 开发接口")], cfg)
+print("术语命中" if out[0][0] == "用 FastAPI 开发接口" else "保留原文，需检查提示与模板")
 PY
 ```
 
@@ -121,7 +121,7 @@ say -o "$WA/smoke.aiff" 'We use Fast API for local speech recognition.'
   --config "$WA/pilot.json" --audio "$WA/smoke.aiff"
 ```
 
-每次创建独立的 evidence/qwen-随机值.json，终端只显示文件名和段数。报告包括输入与脚本哈希、配置声明的版本、样本区间、原文、可选建议、阶段耗时与 RTF。模型版本由安装清单核对，API 不证明实际加载的权重。报告、缓存、术语表均按私人材料保护。无声时 segments 为空，ASR 返回空文本时标记 empty_review。退出 2 表示有请求失败，报告保留已成功的结果。解码退出非零、空/超长或摘要校验失败立即停止；ffmpeg 警告（例如手表 AAC 尾部不完整包）写入报告 `decode_warnings`，不静默丢弃。VAD-only 的 RTF 不计入 ASR。
+每次创建独立的 evidence/qwen-随机值.json，终端只显示文件名和段数。报告包括输入与脚本哈希、配置声明的版本、样本区间、原文、可选建议、每段 `asr_s`、`review_batches` 批耗时与总 RTF（没有单独的解码/VAD 分项）。模型版本由安装清单核对，API 不证明实际加载的权重。报告、缓存、术语表均按私人材料保护。无声时 segments 为空，ASR 返回空文本时标记 empty_review。退出 2 表示有请求失败，报告保留已成功的结果。解码退出非零、空/超长或摘要校验失败立即停止；ffmpeg 警告（例如手表 AAC 尾部不完整包）写入报告 `decode_warnings`，不静默丢弃。VAD-only 的 RTF 不计入 ASR。
 
 ## 5. 调优顺序
 
@@ -129,8 +129,8 @@ say -o "$WA/smoke.aiff" 'We use Fast API for local speech recognition.'
 2. Qwen3-ASR 原音单次识别，自动语种，384 个输出 token。0.4.0 上原音快测的 RTF 不等于本链路结果。长句疑似截断、异常重复或外语插入时，单独用 12–15 秒上限且关闭 prompt 复测，对照原音；脚本不自动覆盖。已有降噪 A/B 出现退化，默认不接增强模型。
 3. 修改私有 aliases，键是已确认的错误写法，值是目标术语。每个场景单独配置，只给 5–12 个相关术语，最多 16 个目标、24 个别名。禁止把金额、人物、日期、否定关系和任务状态写入词表。prompt 只传目标词。测试中加入未说出的相似词，统计诱导误插。无关场景用空对象。2026-12-18 第二轮朗读对照发现 Qwen3-ASR prompt 在噪声/列表语境会泄漏术语列表并诱导替换，`config/qwen-pilot.json` 默认 `prompt=false`；恢复 prompt 前需修复并复测。
 4. 仅原文唯一命中某一别名时送纠错。前文只给上一段末 120 字，当前段上限 500 字。LLM 只能返回候选编号，重叠、越界、非 JSON、超时、截断均丢弃建议。第一次纠错失败后本块剩余段跳过纠错。没有命中时不发请求。suggestion 仅供核对，不能自动覆盖 raw 或生成提醒。该限制会漏掉词表外的错误，人工确认后再扩词表。
-   - 常开模式（`review_mode: "always"` 且 `review: true`）：每个非空且 ≤500 字的 ok 段都送纠错；按块批量调用（每批最多 6 段或 800 字符，`max_tokens=512`），输入含 `glossary` 和 `segments: [{id,previous,current}]`，LLM 返回 `{"edits":[{"id","old","new","reason"}]}`。脚本拒绝非 JSON、截断、非法 id、重叠、旧串不唯一、长度超限、空理由/换行；数字或中文数字序列变化、old==new 等无效编辑被丢弃并记入 `review_rejected`，每段最多采纳 5 条，其余有效编辑保留；通过后只写 `suggestion`、`review_edits` 与 `review_batch`，原文不变；批耗时记入报告 `review_batches`；首批失败后剩余段记 `review_skipped=review_unavailable`，超长段记 `too_long`，空段记 `empty`。默认 `review_mode: "always"`（2026-12-18 用户确认切换；仅配 Qwen3.8）；`"aliases"` 保留为兼容/保守模式。2026-12-18 批量改进后对照：Qwen3.8 批次 7/7 成功、真实样本每批约 1.4–3.0s、采纳 4 条有效修正且无误改；Qwen3.5-4B 批次 5/7 因 5GB 守卫 prefill 限额失败、footprint 4.5GB，不适合批量常开；常开仅配 Qwen3.8。
-5. 同一授权输入分别试 prompt=false/review=false、true/false、true/true。分开统计 ASR、纠错调用率、纠错净收益（改对数减改错数）、关键词错率、漏词、英文 WER、中文 CER、重复和关键事实误改。若开提示造成误插，缩小词表或关闭提示。若纠错无净收益，关闭 review。M3b 用独立留出集按[门槛 C](../03-benchmark.md)验收，冷启动与热运行分列，匿名分离另计。
+   - 常开模式（`review_mode: "always"` 且 `review: true`）：每个非空且 ≤500 字的 ok 段都送纠错；按块批量调用（每批最多 6 段或 800 字符，`max_tokens=512`），输入含 `glossary` 和 `segments: [{id,previous,current}]`，LLM 返回 `{"edits":[{"id","old","new","reason"}]}`。逐条丢弃并记入 `review_rejected` 的编辑：old==new、长度超限、空理由/换行、旧串不唯一、数字/全角/中文/财务数字字符变化、否定词或时段词变化、new 精确等于 glossary 错误键、超过每段 5 条；其他事实（人名、单位语义等）不保证自动拦截，依赖提示词与人工核对。整批失败并记 `review_failed`、停止本块后续批的条件：非 JSON、截断、schema 错误、非法 id、同段编辑重叠/重复、总条数 >30。通过后只写 `suggestion`、`review_edits` 与 `review_batch`，原文不变；批耗时记入报告 `review_batches`；任一批失败后本块剩余 ok 段记 `review_skipped=review_unavailable`，超长段记 `too_long`，空段记 `empty`，ASR 失败段记 `asr_failed`。默认 `review_mode: "always"`（2026-12-18 用户确认切换；仅配 Qwen3.8）；`"aliases"` 保留为兼容/保守模式。2026-12-18 批量改进后对照：Qwen3.8 批次 7/7 成功、真实样本每批约 1.4–3.0s、采纳 4 条有效修正且无误改；Qwen3.5-4B 批次 5/7 因 5GB 守卫 prefill 限额失败、footprint 4.5GB，不适合批量常开；常开仅配 Qwen3.8。
+5. 同一授权输入分别试 `prompt=false/review=true`（默认）、`false/false`、`true/false`、`true/true`。分开统计 ASR、纠错调用率、纠错净收益（改对数减改错数）、关键词错率、漏词、英文 WER、中文 CER、重复和关键事实误改。若开提示造成误插，缩小词表或关闭提示。若纠错无净收益，关闭 review。M3b 用独立留出集按[门槛 C](../03-benchmark.md)验收，冷启动与热运行分列，匿名分离另计。
 
 ## 6. 6 GB 验收与回滚
 

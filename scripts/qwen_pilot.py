@@ -26,7 +26,9 @@ glossary 是“错误写法→正确写法”的映射；只有原文明确出�
 只返回 JSON 对象 {"edits":[{"id":段编号,"old":"原文片段","new":"修正片段","reason":"简短理由"}]}；没有修正返回 {"edits":[]}。old 必须与 new 不同，且只在对应段内出现一次。
 示例：输入 current="用 SRA 和二零二六年说明"、glossary={"SRA":"SLA"} 时，应返回 {"edits":[{"id":0,"old":"SRA","new":"SLA","reason":"缩写"}]}，不要修改“二零二六年”。
 只输出纯 JSON 对象，不要使用 Markdown 代码块、反引号或任何额外文字。"""
-NUM_RE = re.compile(r"[0-9零〇一二三四五六七八九十百千万亿两]+")
+NUM_RE = re.compile(r"[0-9０-９零〇一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟]+")
+NEG_RE = re.compile(r"[不没无未别非否]")
+TIME_RE = re.compile(r"上午|下午|早上|晚上|凌晨|中午|傍晚|夜里|夜间")
 
 
 def spans(scores, length, cfg):
@@ -173,8 +175,12 @@ def normalize_edit(raw, edit, wrong_keys=None):
         raise ValueError("invalid edit")
     if any(c in "\r\n\t" for c in old + new) or not reason.strip():
         raise ValueError("invalid edit")
-    if NUM_RE.findall(old) != NUM_RE.findall(new):
+    if NUM_RE.search(old) or NUM_RE.search(new):
         raise ValueError("numeric change")
+    if NEG_RE.findall(old) != NEG_RE.findall(new):
+        raise ValueError("negation change")
+    if TIME_RE.findall(old) != TIME_RE.findall(new):
+        raise ValueError("time change")
     if wrong_keys and new in wrong_keys:
         raise ValueError("glossary key")
     if raw.count(old) != 1:
@@ -182,33 +188,11 @@ def normalize_edit(raw, edit, wrong_keys=None):
     return old, new, reason.strip()[:120]
 
 
-def apply_edits(raw, answer, limit=5):
-    if not isinstance(answer, dict) or set(answer) != {"edits"}:
-        raise ValueError("schema")
-    edits = answer["edits"]
-    if not isinstance(edits, list) or len(edits) > limit:
-        raise ValueError("invalid edits")
-    spans = []
-    clean = []
-    for edit in edits:
-        old, new, reason = normalize_edit(raw, edit)
-        start = raw.index(old)
-        spans.append((start, start + len(old), new))
-        clean.append({"old": old, "new": new, "reason": reason})
-    right = len(raw)
-    out = raw
-    for a, b, new in sorted(spans, reverse=True):
-        if b > right:
-            raise ValueError("overlap")
-        out, right = out[:a] + new + out[b:], a
-    return out, clean
-
-
 def apply_batch_edits(items, answer, limit=5, wrong_keys=None):
     if not isinstance(answer, dict) or set(answer) != {"edits"}:
         raise ValueError("schema")
     edits = answer["edits"]
-    if not isinstance(edits, list) or len(edits) > 24:
+    if not isinstance(edits, list) or len(edits) > 30:
         raise ValueError("invalid edits")
     raws = {idx: raw for idx, _previous, raw in items}
     grouped = {idx: [] for idx in raws}
@@ -271,6 +255,26 @@ def review_batch(items, cfg):
     return apply_batch_edits(items, json.loads(content), wrong_keys=wrong_keys)
 
 
+def inside_repo(path):
+    current = path
+    while True:
+        if current.exists() and os.path.samefile(current, ROOT):
+            return True
+        if current.parent == current:
+            return False
+        current = current.parent
+
+
+def is_within(path, parent):
+    current = path
+    while True:
+        if current.exists() and os.path.samefile(current, parent):
+            return True
+        if current.parent == current:
+            return False
+        current = current.parent
+
+
 def validate_config(cfg):
     if not isinstance(cfg, dict):
         raise ValueError("config must be an object")
@@ -291,6 +295,12 @@ def validate_config(cfg):
         value = cfg[key]
         if isinstance(value, bool) or not isinstance(value, int):
             raise ValueError(f"invalid {key}")
+    frame = 512
+    gap = round(cfg["pause_ms"] * 16 / frame)
+    pad = cfg["pad_ms"] * 16
+    limit = (cfg["max_seconds"] * RATE - 2 * pad) // frame
+    if not (0 < gap < limit and 2 <= limit <= 937 and 0 <= pad <= 8000):
+        raise ValueError("invalid segmentation settings")
     threshold = cfg["threshold"]
     if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not 0 < threshold <= 1:
         raise ValueError("invalid threshold")
@@ -330,14 +340,15 @@ def run(args):
     base = base.resolve(strict=True)
     src = args.audio.resolve(strict=True)
     evidence = (base / "evidence").resolve()
-    if (not src.is_file() or base == Path("/") or not src.is_relative_to(base) or src.is_relative_to(ROOT)
-            or not evidence.is_relative_to(base) or evidence.is_relative_to(ROOT)):
+    if (not src.is_file() or base == Path("/") or inside_repo(base) or inside_repo(src)
+            or inside_repo(evidence) or not is_within(src, base) or not is_within(evidence, base)):
         raise ValueError("use private storage outside repository")
     cfg = json.loads(args.config.read_text())
     terms = validate_config(cfg)
     if src.stat().st_size > 128 * 1024**2:
         raise ValueError("oversized audio")
     started = time.monotonic()
+    input_sha256 = hashlib.sha256(src.read_bytes()).hexdigest()
     pcm, decode_warnings = decode(src)
     if not 0 < len(pcm) <= 900 * RATE * 2:
         raise ValueError("expected a nonempty chunk up to 900 s")
@@ -399,10 +410,15 @@ def run(args):
             batch = []
             for i, row in enumerate(rows):
                 raw = row.get("raw", "")
-                if row.get("status") != "ok":
-                    row["review_skipped"] = "empty"
-                elif len(raw) > 500:
-                    row["review_skipped"] = "too_long"
+                if row.get("status") != "ok" or len(raw) > 500:
+                    flush_batch(batch)
+                    batch = []
+                    if row.get("status") == "empty_review":
+                        row["review_skipped"] = "empty"
+                    elif row.get("status") != "ok":
+                        row["review_skipped"] = "asr_failed"
+                    else:
+                        row["review_skipped"] = "too_long"
                 elif not review_available:
                     row["review_skipped"] = "review_unavailable"
                 else:
@@ -428,18 +444,22 @@ def run(args):
                         review_available = False
                     row["review_s"] = time.monotonic() - t
                 previous = raw
+    if hashlib.sha256(src.read_bytes()).hexdigest() != input_sha256:
+        raise ValueError("input changed during processing")
     seconds = len(pcm) / (2 * RATE)
     report = {"config": cfg, "vad_only": args.vad_only, "seconds": seconds,
               "vad_sha256": VAD_SHA, "sample_rate": RATE, "segments": rows,
               "review_batches": review_batches,
               "decode_warnings": decode_warnings,
               "rtf": (time.monotonic() - started) / seconds,
-              "input_sha256": hashlib.sha256(src.read_bytes()).hexdigest(),
+              "input_sha256": input_sha256,
               "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
     evidence.mkdir(exist_ok=True)
+    os.chmod(evidence, 0o700)
     out = evidence / ("qwen-" + secrets.token_hex(8) + ".json")
     with out.open("x") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
+    os.chmod(out, 0o600)
     print(out.name, len(rows), "segments")
     if any("failed" in r.get("status", "") or "review_failed" in r for r in rows):
         raise SystemExit(2)
